@@ -100,7 +100,7 @@ app.include_router(notifications_router)
 app.include_router(ai_voice_router)
 
 
-@app.get("/api/health")
+@app.api_route("/api/health", methods=["GET", "HEAD"])
 def health():
     voice_status = voice_providers.provider_status()
     return {
@@ -134,7 +134,7 @@ if (DIST_DIR / "index.html").is_file():
 
     _dist_resolved = DIST_DIR.resolve()
 
-    @app.get("/{full_path:path}", include_in_schema=False)
+    @app.api_route("/{full_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
     def serve_spa(full_path: str):
         if full_path == "api" or full_path.startswith("api/"):
             raise HTTPException(status_code=404, detail="Not found")
