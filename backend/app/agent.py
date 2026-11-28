@@ -87,12 +87,11 @@ def _openai_tools() -> list[dict[str, Any]]:
 
 
 def run_agent(prompt: str, language: str, dictionary: dict[str, str]) -> dict[str, Any] | None:
-    key = os.getenv("POLLINATIONS_API_KEY")
-    if not key:
+    if not providers._pollinations_enabled():
         return None
     try:
-        base_url = os.getenv("POLLINATIONS_BASE_URL", "https://gen.pollinations.ai/v1").rstrip("/")
-        model = os.getenv("POLLINATIONS_MODEL", "openai/gpt-5.4-nano")
+        base_url = os.getenv("POLLINATIONS_BASE_URL", "https://text.pollinations.ai/openai").rstrip("/")
+        model = os.getenv("POLLINATIONS_MODEL", "openai")
         system_prompt = (
             "You are TradeFlow, a cautious Indian-market education and research assistant. "
             "Use tools for current prices, announcements, and company information. Base every current claim on tool results, "
@@ -113,7 +112,7 @@ def run_agent(prompt: str, language: str, dictionary: dict[str, str]) -> dict[st
         for _ in range(5):
             resp = httpx.post(
                 f"{base_url}/chat/completions",
-                headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                headers=providers._pollinations_headers(),
                 json={
                     "model": model,
                     "max_tokens": 700,

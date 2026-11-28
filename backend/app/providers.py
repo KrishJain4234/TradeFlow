@@ -26,11 +26,23 @@ SYMBOLS = {
 }
 
 
+def _pollinations_enabled() -> bool:
+    return bool(os.getenv("POLLINATIONS_API_KEY")) or os.getenv("ENABLE_POLLINATIONS", "").lower() == "true"
+
+
+def _pollinations_headers() -> dict[str, str]:
+    headers = {"Content-Type": "application/json"}
+    key = os.getenv("POLLINATIONS_API_KEY")
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+    return headers
+
+
 def provider_status() -> dict[str, Any]:
     return {
         "wispr": bool(os.getenv("WISPR_API_KEY")),
         "sarvam": bool(os.getenv("SARVAM_API_KEY")),
-        "pollinations": bool(os.getenv("POLLINATIONS_API_KEY")),
+        "pollinations": _pollinations_enabled(),
         "anthropic": bool(os.getenv("ANTHROPIC_API_KEY")),
         "market_data": importlib.util.find_spec("yfinance") is not None,
         "news": importlib.util.find_spec("yfinance") is not None,
@@ -61,12 +73,11 @@ def wispr_transcribe(audio: str, language: str, dictionary: dict[str, str]) -> d
 
 
 def translate_text(text: str, target: str, source: str = "auto") -> dict[str, str] | None:
-    key = os.getenv("POLLINATIONS_API_KEY")
     target_name = LANGUAGE_NAMES.get(target)
-    if not key or not target_name or len(text) > 1800:
+    if not _pollinations_enabled() or not target_name or len(text) > 1800:
         return None
-    base_url = os.getenv("POLLINATIONS_BASE_URL", "https://gen.pollinations.ai/v1").rstrip("/")
-    model = os.getenv("POLLINATIONS_MODEL", "openai/gpt-5.4-nano")
+    base_url = os.getenv("POLLINATIONS_BASE_URL", "https://text.pollinations.ai/openai").rstrip("/")
+    model = os.getenv("POLLINATIONS_MODEL", "openai")
     source_hint = LANGUAGE_NAMES.get(source, source)
     payload = {
         "model": model,
@@ -85,7 +96,7 @@ def translate_text(text: str, target: str, source: str = "auto") -> dict[str, st
     }
     response = httpx.post(
         f"{base_url}/chat/completions",
-        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+        headers=_pollinations_headers(),
         json=payload,
         timeout=20,
     )

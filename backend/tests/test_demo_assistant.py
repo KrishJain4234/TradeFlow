@@ -39,7 +39,7 @@ class DemoAssistantTests(unittest.TestCase):
         self.assertIn("demo", answer["data_label"].lower())
 
     def test_open_research_reports_missing_services(self):
-        with patch("app.main.providers.market_snapshot", side_effect=RuntimeError("offline")), patch("app.main.providers.market_news", side_effect=RuntimeError("offline")):
+        with patch("app.ai_voice.providers.market_snapshot", side_effect=RuntimeError("offline")), patch("app.ai_voice.providers.market_news", side_effect=RuntimeError("offline")):
             answer = assistant(AssistantRequest(text="Why is Reliance falling today?"), HTTP_REQUEST)
         self.assertEqual(answer["intent"], "STOCK_RESEARCH_OPEN")
         self.assertIn("API not set", answer["message"])

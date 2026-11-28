@@ -15,12 +15,15 @@ class Settings(BaseSettings):
 
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"
     ENABLE_YFINANCE: bool = False
+    ENABLE_POLLINATIONS: bool = True
 
     ANTHROPIC_API_KEY: str = ""
     POLLINATIONS_API_KEY: str = ""
-    POLLINATIONS_MODEL: str = "openai/gpt-5.4-nano"
-    POLLINATIONS_BASE_URL: str = "https://gen.pollinations.ai/v1"
+    POLLINATIONS_MODEL: str = "openai"
+    POLLINATIONS_BASE_URL: str = "https://text.pollinations.ai/openai"
     SARVAM_API_KEY: str = ""
+    SARVAM_TTS_MODEL: str = "bulbul:v4-flash"
+    SARVAM_TTS_SPEAKER: str = "shubh_enhi_ads"
     WISPR_API_KEY: str = ""
 
     @property

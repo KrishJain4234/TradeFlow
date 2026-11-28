@@ -26,8 +26,14 @@ services:
       SECRET_KEY: ${SECRET_KEY:-dev-secret-key-change-in-production-tradeflow-2026}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
       ENABLE_YFINANCE: ${ENABLE_YFINANCE:-false}
+      ENABLE_POLLINATIONS: ${ENABLE_POLLINATIONS:-true}
+      POLLINATIONS_API_KEY: ${POLLINATIONS_API_KEY:-}
+      POLLINATIONS_MODEL: ${POLLINATIONS_MODEL:-openai}
+      POLLINATIONS_BASE_URL: ${POLLINATIONS_BASE_URL:-https://text.pollinations.ai/openai}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      SARVAM_TTS_MODEL: ${SARVAM_TTS_MODEL:-bulbul:v4-flash}
+      SARVAM_TTS_SPEAKER: ${SARVAM_TTS_SPEAKER:-shubh_enhi_ads}
       WISPR_API_KEY: ${WISPR_API_KEY:-}
       WATCHFILES_FORCE_POLLING: "true"
     ports:
