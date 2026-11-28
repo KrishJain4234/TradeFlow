@@ -1,8 +1,11 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Depends
+from pathlib import Path
+from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -122,5 +125,23 @@ def dashboard(user: User = Depends(get_current_user), db: Session = Depends(get_
         "portfolio": get_user_portfolio(db, user.id),
         "recent_orders": list_user_orders(db, user.id)[:5],
     }
+
+
+DIST_DIR = Path(__file__).resolve().parents[2] / "dist"
+if (DIST_DIR / "index.html").is_file():
+    if (DIST_DIR / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=str(DIST_DIR / "assets")), name="assets")
+
+    _dist_resolved = DIST_DIR.resolve()
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def serve_spa(full_path: str):
+        if full_path == "api" or full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not found")
+        if full_path:
+            candidate = (_dist_resolved / full_path).resolve()
+            if candidate.is_relative_to(_dist_resolved) and candidate.is_file():
+                return FileResponse(candidate)
+        return FileResponse(_dist_resolved / "index.html")
 
 
