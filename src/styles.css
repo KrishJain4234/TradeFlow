@@ -464,3 +464,17 @@ footer { color:#777; background:#fff; }footer .logo,footer .logo-flow { color:#1
   .welcome-message { margin-bottom: 15px; }
   .quick-actions { justify-content: center; }
 }
+
+/* Keep the mobile hero consistent across phone widths. */
+@media (max-width: 760px) {
+  html, body { overflow-x: hidden; }
+  .hero-shell { box-sizing: border-box; height: clamp(560px, 140vw, 620px); padding: 68px 16px 0; }
+  .hero-copy { width: 100%; max-width: none; }
+  .hero-copy h1 { font-size: clamp(38px, 12vw, 52px); }
+  .hero-copy p { max-width: 350px; font-size: clamp(15px, 4vw, 18px); }
+  .hero-visual { min-height: 330px; margin-top: 20px; }
+  .float-card-main { width: min(310px, 78vw); right: 50%; top: 20%; transform: translateX(50%) rotate(-5deg); }
+  .float-card-small { right: 4%; top: 4%; }
+  .float-card-voice { right: 12%; bottom: 8%; }
+  .hero-glow { width: 110vw; right: -20%; bottom: -5%; }
+}
