@@ -407,6 +407,15 @@ def _handle_local_portfolio_intent(
     return response("PORTFOLIO_QUERY", msg, language, **base, suggested_actions=[{"id": "OPEN_PORTFOLIO", "label": "Open portfolio"}])
 
 
+NEGATIVE_WORDS = ("मत", "नहीं", "ना", "नको", "नाही", "नका", "ಬೇಡ", "ಬೇಡಿ", "નહીં", "નથી", "வேண்டாம்", "இல்லை", "செய்யாதே")
+
+
+def _is_negated_trade(folded: str) -> bool:
+    return bool(re.search(r"\b(do not|don't|not|never|cancel|mat|nahi|nahin|nako|naka|beda)\b", folded)) or any(
+        word in folded for word in NEGATIVE_WORDS
+    )
+
+
 def _extract_local_intent(
     normalized: str,
     original: str,
@@ -457,14 +466,16 @@ def _extract_local_intent(
                 return response("STOCK_RESEARCH_PREDEFINED", answer, language, **base, sources=[{"label": "Local demo knowledge", "url": None, "timestamp": None}], extracted_entities={"query": query}, suggested_actions=[{"id": "MORE_DETAIL", "label": "More detail"}])
 
     side = next((side for word, side in ACTION_WORDS.items() if (re.search(rf"(?<![a-z0-9_]){re.escape(word)}(?![a-z0-9_])", folded) if word.isascii() else word in folded)), None)
-    negative_words = ("मत", "नहीं", "ना", "नको", "नाही", "नका", "ಬೇಡ", "ಬೇಡಿ", "નહીં", "નથી", "வேண்டாம்", "இல்லை", "வேண்டாம்", "செய்யாதே")
-    negated_trade = bool(re.search(r"\b(do not|don't|not|never|cancel|mat|nahi|nahin|nako|naka|beda)\b", folded)) or any(word in folded for word in negative_words)
+    negated_trade = _is_negated_trade(folded)
     if not live_ai_enabled and "sector" in folded and any(term in folded for term in ("summary", "summarize", "overview", "sector")):
         answer = PREDEFINED.get("sector overview") or PREDEFINED.get("market overview") or "The IT sector includes software services, consulting, and technology products. This is a demo summary, not live market research."
         return response("STOCK_RESEARCH_PREDEFINED", answer, language, **base, sources=[{"label": "Local demo knowledge", "url": None, "timestamp": None}], extracted_entities={"query": "sector summary"})
 
     if side and negated_trade and len(re.findall(r"\d+", normalized)) >= 2:
         return response("TRADE_ORDER", "I heard conflicting trade instructions. Please state one clear side and quantity. No order was placed.", language, **base, requires_clarification=True, clarification_question="Should I prepare a buy or sell request, and for how many shares?", action_type="PREPARE_ORDER")
+
+    if side and negated_trade:
+        return response("GENERAL_QUERY", "No order was prepared because I heard a negated trade instruction.", language, **base)
 
     if side and not negated_trade:
         symbol = resolve_symbol(folded, dictionary)
@@ -596,7 +607,7 @@ def assistant(request: AssistantRequest, http_request: Request):
         return portfolio_reply
 
     side = next((s for word, s in ACTION_WORDS.items() if (re.search(rf"(?<![a-z0-9_]){re.escape(word)}(?![a-z0-9_])", folded) if word.isascii() else word in folded)), None)
-    if side:
+    if side and not _is_negated_trade(folded):
         return response("TRADE_ORDER", "I need an unambiguous stock and whole-share quantity before preparing an order. No order was placed.", language, **base, requires_clarification=True, clarification_question="Which stock and how many whole shares?", action_type="PREPARE_ORDER", extracted_entities={"symbol": resolve_symbol(folded, request.dictionary), "quantity": None, "side": side})
 
     return response("GENERAL_QUERY", "I could not get a response from the assistant model for that question. Please check the AI provider configuration and try again. Current market claims require retrieved source data.", language, **base, suggested_actions=[{"id": "PREDEFINED_RESEARCH", "label": "Browse predefined queries"}])
