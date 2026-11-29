@@ -27,7 +27,10 @@ class Settings(BaseSettings):
     SARVAM_API_KEY: str = ""
     SARVAM_TTS_MODEL: str = "bulbul:v4-flash"
     SARVAM_TTS_SPEAKER: str = "shubh_enhi_ads"
-    WISPR_API_KEY: str = ""
+    NIVESH_TRANSCRIBE_URL: str = ""
+    MODAL_PROXY_TOKEN_ID: str = ""
+    MODAL_PROXY_TOKEN_SECRET: str = ""
+    NIVESH_TRANSCRIBE_TIMEOUT_SECONDS: int = 120
 
     @property
     def cors_origins_list(self) -> List[str]:

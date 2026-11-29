@@ -4,7 +4,8 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from app.core.db import get_db
 from app.core.models import User
-from app.auth.deps import get_current_user
+from app.auth.deps import get_current_user, get_optional_current_user
+from app.auth.hands_free import is_authorized as hands_free_authorized
 from app.portfolio.schemas import PortfolioResponse
 from app.portfolio.service import get_user_portfolio
 
@@ -110,6 +111,8 @@ class VoiceOrderRequest(BaseModel):
     quantity: int
     order_type: Optional[str] = "MARKET"
     price: Optional[float] = None
+    hands_free: bool = False
+    hands_free_confirmation: bool = False
 
 
 @router.post("/voice/upsert")
@@ -206,7 +209,7 @@ def _resolve_order_price_and_meta(sym: str, explicit_price: Optional[float], exi
 
 
 @router.post("/voice/order")
-def voice_place_order(req: VoiceOrderRequest):
+def voice_place_order(req: VoiceOrderRequest, user: Optional[User] = Depends(get_optional_current_user)):
     """Execute a BUY or SELL order from the AI assistant and update the portfolio."""
     global _voice_holdings
     sym = req.symbol.strip().upper()
@@ -215,6 +218,8 @@ def voice_place_order(req: VoiceOrderRequest):
         raise HTTPException(status_code=400, detail="Order side must be BUY or SELL.")
     if req.quantity < 1:
         raise HTTPException(status_code=400, detail="Order quantity must be at least 1.")
+    if req.hands_free and (not user or not req.hands_free_confirmation or not hands_free_authorized(user.id)):
+        raise HTTPException(status_code=403, detail="Hands-free authorization is required. Unlock hands-free mode with your password first.")
 
     existing = _get_holding(sym)
     exec_price, name, sector = _resolve_order_price_and_meta(sym, req.price, existing)

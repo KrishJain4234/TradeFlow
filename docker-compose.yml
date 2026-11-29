@@ -33,7 +33,10 @@ services:
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
       SARVAM_TTS_MODEL: ${SARVAM_TTS_MODEL:-bulbul:v4-flash}
       SARVAM_TTS_SPEAKER: ${SARVAM_TTS_SPEAKER:-shubh_enhi_ads}
-      WISPR_API_KEY: ${WISPR_API_KEY:-}
+      NIVESH_TRANSCRIBE_URL: ${NIVESH_TRANSCRIBE_URL:-}
+      NIVESH_TRANSCRIBE_TIMEOUT_SECONDS: ${NIVESH_TRANSCRIBE_TIMEOUT_SECONDS:-120}
+      MODAL_PROXY_TOKEN_ID: ${MODAL_PROXY_TOKEN_ID:-}
+      MODAL_PROXY_TOKEN_SECRET: ${MODAL_PROXY_TOKEN_SECRET:-}
       WATCHFILES_FORCE_POLLING: "true"
     ports:
       - "8000:8000"
@@ -42,8 +45,6 @@ services:
         condition: service_healthy
     volumes:
       - ./backend:/app
-      - ./src/merged:/app/models/merged:ro
-      - ./src/adapter:/app/models/adapter:ro
 
   frontend:
     build:

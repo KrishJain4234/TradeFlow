@@ -2,11 +2,9 @@ from __future__ import annotations
 
 import base64
 import importlib.util
-import io
 import os
 import platform
 import tempfile
-import wave
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
@@ -44,9 +42,6 @@ INDIAN_RSS_FEEDS: tuple[tuple[str, str], ...] = (
 LANGUAGE_CODES = {
     "en": "en-IN", "hi": "hi-IN", "kn": "kn-IN", "mr": "mr-IN", "gu": "gu-IN", "ta": "ta-IN"
 }
-LANGUAGE_NAMES = {
-    "en": "English", "hi": "Hindi", "kn": "Kannada", "mr": "Marathi", "gu": "Gujarati", "ta": "Tamil"
-}
 SYMBOLS = {
     "RELIANCE": "RELIANCE.NS", "INFY": "INFY.NS", "TCS": "TCS.NS", "HDFCBANK": "HDFCBANK.NS",
 }
@@ -80,36 +75,10 @@ def _pollinations_headers() -> dict[str, str]:
     return headers
 
 
-_WHISPER_CACHE: dict[str, Any] = {}
-
-
-def _resolve_merged_model_dir() -> Path | None:
-    candidates = [
-        os.getenv("LOCAL_WHISPER_MODEL_DIR", "").strip(),
-        "/app/models/merged",
-        str(ROOT / "src" / "merged"),
-        str(ROOT / "models" / "merged"),
-    ]
-    for candidate in candidates:
-        if not candidate:
-            continue
-        path = Path(candidate)
-        if path.is_dir() and (path / "model.safetensors").exists() and (path / "config.json").exists():
-            return path
-    return None
-
-
 def provider_status() -> dict[str, Any]:
-    local_whisper_ready = (
-        _resolve_merged_model_dir() is not None
-        and importlib.util.find_spec("transformers") is not None
-        and importlib.util.find_spec("torch") is not None
-    )
     sarvam_ready = bool(os.getenv("SARVAM_API_KEY"))
     return {
-        "local_whisper": local_whisper_ready,
-        "sarvam_stt": sarvam_ready,
-        "wispr": bool(os.getenv("WISPR_API_KEY")),
+        "nivesh": bool(get_nivesh_transcribe_url()),
         "sarvam": sarvam_ready,
         "pollinations": bool(get_pollinations_key()),
         "anthropic": bool(get_anthropic_key()),
@@ -120,213 +89,50 @@ def provider_status() -> dict[str, Any]:
     }
 
 
-def _validate_wav_base64(audio: str) -> bytes:
+def get_nivesh_transcribe_url() -> str:
+    return (os.getenv("NIVESH_TRANSCRIBE_URL") or settings.NIVESH_TRANSCRIBE_URL or "").strip()
+
+
+def nivesh_transcribe(audio: str, language: str, dictionary: dict[str, str] | None = None) -> dict[str, Any]:
+    """Send audio to the Nivesh model deployed on Modal."""
+    endpoint = get_nivesh_transcribe_url()
+    if not endpoint:
+        raise RuntimeError("Nivesh transcription is not configured")
+
     if len(audio) > 34_000_000:
         raise ValueError("Audio exceeds the 25 MB provider limit")
     if not audio.startswith("UklGR"):
-        raise ValueError("Voice transcription requires base64 encoded WAV audio")
-    return base64.b64decode(audio)
+        raise ValueError("Nivesh transcription requires base64 encoded WAV audio")
 
+    headers = {"Content-Type": "application/json"}
+    token_id = os.getenv("MODAL_PROXY_TOKEN_ID") or settings.MODAL_PROXY_TOKEN_ID
+    token_secret = os.getenv("MODAL_PROXY_TOKEN_SECRET") or settings.MODAL_PROXY_TOKEN_SECRET
+    if token_id:
+        headers["Modal-Key"] = token_id
+    if token_secret:
+        headers["Modal-Secret"] = token_secret
 
-def _decode_wav_mono_16k(wav_bytes: bytes):
-    import numpy as np
-
-    with wave.open(io.BytesIO(wav_bytes), "rb") as wf:
-        channels = wf.getnchannels()
-        sampwidth = wf.getsampwidth()
-        framerate = wf.getframerate()
-        frames = wf.readframes(wf.getnframes())
-
-    if sampwidth == 2:
-        pcm = np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
-    elif sampwidth == 4:
-        pcm = np.frombuffer(frames, dtype=np.int32).astype(np.float32) / 2147483648.0
-    elif sampwidth == 1:
-        pcm = (np.frombuffer(frames, dtype=np.uint8).astype(np.float32) - 128.0) / 128.0
-    else:
-        raise ValueError(f"Unsupported WAV sample width: {sampwidth}")
-
-    if channels > 1:
-        pcm = pcm.reshape(-1, channels).mean(axis=1)
-
-    if framerate != 16000 and len(pcm) > 0:
-        duration = len(pcm) / float(framerate)
-        target_len = max(1, int(round(duration * 16000)))
-        old_idx = np.linspace(0, len(pcm) - 1, num=len(pcm))
-        new_idx = np.linspace(0, len(pcm) - 1, num=target_len)
-        pcm = np.interp(new_idx, old_idx, pcm).astype(np.float32)
-
-    return pcm
-
-
-def _get_local_whisper():
-    model_dir = _resolve_merged_model_dir()
-    if model_dir is None:
-        raise RuntimeError("Local merged Whisper model directory was not found")
-    cached = _WHISPER_CACHE.get("bundle")
-    if cached and cached.get("dir") == str(model_dir):
-        return cached["processor"], cached["model"], cached["device"]
-
-    import torch
-    from transformers import WhisperForConditionalGeneration, WhisperProcessor
-
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-    processor = WhisperProcessor.from_pretrained(str(model_dir))
-    model = WhisperForConditionalGeneration.from_pretrained(str(model_dir))
-    model.to(device)
-    model.eval()
-    _WHISPER_CACHE["bundle"] = {"dir": str(model_dir), "processor": processor, "model": model, "device": device}
-    return processor, model, device
-
-
-def local_whisper_transcribe(audio: str, language: str, dictionary: dict[str, str] | None = None) -> dict[str, Any]:
-    wav_bytes = _validate_wav_base64(audio)
-    samples = _decode_wav_mono_16k(wav_bytes)
-    if len(samples) == 0:
-        raise ValueError("Empty WAV audio")
-
-    import torch
-
-    processor, model, device = _get_local_whisper()
-    language_hint = language.split("-")[0].lower() if language else "auto"
-    inputs = processor(samples, sampling_rate=16000, return_tensors="pt")
-    input_features = inputs.input_features.to(device)
-    generate_kwargs: dict[str, Any] = {"task": "transcribe"}
-    if language_hint not in {"auto", "unknown"} and language_hint in LANGUAGE_NAMES:
-        generate_kwargs["language"] = LANGUAGE_NAMES[language_hint].lower()
-    if dictionary:
-        prompt_terms = ", ".join(list(dict.fromkeys([*dictionary.keys(), *dictionary.values()]))[:20])
-        if prompt_terms:
-            try:
-                generate_kwargs["prompt_ids"] = processor.get_prompt_ids(prompt_terms, return_tensors="pt").to(device)
-            except Exception:
-                pass
-
-    with torch.no_grad():
-        predicted_ids = model.generate(input_features, **generate_kwargs)
-    text = processor.batch_decode(predicted_ids, skip_special_tokens=True)[0].strip()
-    if not text:
-        raise RuntimeError("Local Whisper returned an empty transcript")
-    detected_language = language_hint if language_hint in LANGUAGE_NAMES else None
-    if detected_language is None and predicted_ids.shape[-1] > 1:
-        try:
-            language_token = processor.tokenizer.convert_ids_to_tokens(int(predicted_ids[0, 1].item()))
-            if language_token.startswith("<|") and language_token.endswith("|>"):
-                detected_language = language_token[2:-2]
-        except Exception:
-            pass
-    return {"text": text, "language": detected_language or language_hint, "provider": "local-whisper-merged"}
-
-
-def sarvam_transcribe(audio: str, language: str) -> dict[str, Any]:
-    key = os.getenv("SARVAM_API_KEY")
-    if not key:
-        raise RuntimeError("Sarvam STT is not configured")
-    wav_bytes = _validate_wav_base64(audio)
-    language_hint = language.split("-")[0].lower() if language else "auto"
-    language_code = "unknown" if language_hint in {"auto", "unknown"} else LANGUAGE_CODES.get(language_hint, "unknown")
-    data = {
-        "model": os.getenv("SARVAM_STT_MODEL", "saaras:v4"),
-        "language_code": language_code,
-    }
     response = httpx.post(
-        "https://api.sarvam.ai/speech-to-text",
-        headers={"api-subscription-key": key},
-        data=data,
-        files={"file": ("audio.wav", wav_bytes, "audio/wav")},
-        timeout=45,
+        endpoint,
+        headers=headers,
+        json={"audio": audio, "language": language, "dictionary": dictionary or {}},
+        timeout=float(os.getenv("NIVESH_TRANSCRIBE_TIMEOUT_SECONDS") or settings.NIVESH_TRANSCRIBE_TIMEOUT_SECONDS),
     )
     response.raise_for_status()
     payload = response.json()
-    text = (payload.get("transcript") or payload.get("text") or "").strip()
+    text = (payload.get("text") or "").strip()
     if not text:
-        raise RuntimeError("Sarvam STT returned an empty transcript")
+        raise RuntimeError("Nivesh returned an empty transcript")
     return {
         "text": text,
-        "language": payload.get("language_code") or (None if language_code == "unknown" else language_code),
-        "provider": "sarvam",
+        "language": payload.get("language") or language,
+        "provider": "Nivesh",
     }
 
 
 def transcribe_audio(audio: str, language: str, dictionary: dict[str, str] | None = None) -> dict[str, Any]:
-    """Transcribe speech, using Sarvam language detection first when language is auto."""
-    errors: list[str] = []
-
-    if language.split("-")[0].lower() in {"auto", "unknown", ""}:
-        sarvam_result: dict[str, Any] | None = None
-        detected_language: str | None = None
-        try:
-            # Sarvam STT returns both a transcript and detected language. Use it
-            # as the language detector, then give that language to local Whisper.
-            sarvam_result = sarvam_transcribe(audio, "auto")
-            detected_language = sarvam_result.get("language")
-            if detected_language:
-                detected_language = detected_language.split("-")[0].lower()
-            if detected_language not in LANGUAGE_NAMES:
-                detected_language = None
-        except ValueError:
-            raise
-        except Exception as exc:
-            errors.append(f"sarvam_detection:{type(exc).__name__}")
-
-        try:
-            result = local_whisper_transcribe(audio, detected_language or "auto", dictionary)
-            if detected_language:
-                result["language"] = detected_language
-                result["language_detection_provider"] = "sarvam"
-            return result
-        except ValueError:
-            raise
-        except Exception as exc:
-            errors.append(f"local_whisper:{type(exc).__name__}")
-            # Sarvam already transcribed the audio during detection; retain that
-            # usable transcript if local Whisper is unavailable.
-            if sarvam_result and sarvam_result.get("text"):
-                return sarvam_result
-
-        if os.getenv("WISPR_API_KEY"):
-            return wispr_transcribe(audio, detected_language or "auto", dictionary or {})
-        raise RuntimeError(f"Voice transcription unavailable ({', '.join(errors)})")
-
-    try:
-        return local_whisper_transcribe(audio, language, dictionary)
-    except ValueError:
-        raise
-    except Exception as exc:
-        errors.append(f"local_whisper:{type(exc).__name__}")
-
-    try:
-        return sarvam_transcribe(audio, language)
-    except ValueError:
-        raise
-    except Exception as exc:
-        errors.append(f"sarvam:{type(exc).__name__}")
-
-    if os.getenv("WISPR_API_KEY"):
-        return wispr_transcribe(audio, language, dictionary or {})
-
-    raise RuntimeError(f"Voice transcription unavailable ({', '.join(errors)})")
-
-
-def wispr_transcribe(audio: str, language: str, dictionary: dict[str, str]) -> dict[str, Any]:
-    key = os.getenv("WISPR_API_KEY")
-    if not key:
-        raise RuntimeError("Wispr Flow is not configured")
-    if len(audio) > 34_000_000:
-        raise ValueError("Audio exceeds the 25 MB provider limit")
-    if not audio.startswith("UklGR"):
-        raise ValueError("Wispr Flow requires base64 encoded WAV audio")
-    language_hint = language.split("-")[0].lower() if language else "auto"
-    terms = list(dict.fromkeys([*dictionary.keys(), *dictionary.values(), "NIFTY", "SENSEX", *SYMBOLS.keys()]))[:100]
-    payload = {
-        "audio": audio,
-        "language": [language_hint] if language_hint not in {"auto", "unknown"} and len(language_hint) in {2, 3} and language_hint.isalpha() else ["en", "as", "bn", "brx", "doi", "gu", "hi", "kn", "ks", "kok", "mai", "ml", "mni", "mr", "ne", "or", "pa", "sa", "sat", "sd", "ta", "te", "ur"],
-        "context": {"app": {"name": "TradeFlow", "type": "ai"}, "dictionary_context": terms},
-    }
-    response = httpx.post("https://api.wisprflow.ai/api", headers={"Authorization": f"Bearer {key}"}, json=payload, timeout=60)
-    response.raise_for_status()
-    result = response.json()
-    return {"text": result.get("text", ""), "language": result.get("detected_language"), "provider": "wispr"}
+    """Transcribe speech exclusively through the configured Nivesh Modal service."""
+    return nivesh_transcribe(audio, language, dictionary)
 
 
 def translate_text(text: str, target: str, source: str = "auto") -> dict[str, str] | None:

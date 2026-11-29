@@ -19,7 +19,7 @@ The repository has one frontend: the root React/Vite application in `src/`, buil
 | PRD area | What the repository contains | Status / limit |
 |---|---|---|
 | FR-01 Dashboard | Dashboard and demo portfolio views, plus seeded indices, stocks, stock history, watchlist, portfolio, and dashboard APIs. | Partial. Displayed dashboard/portfolio cards are sample data; connected stock detail and a fully API-backed dashboard remain incomplete. |
-| FR-02 Voice assistant | Floating composer in the root dashboard; microphone control, editable transcript, browser speech recognition fallback, five-second silence handling, typed input, hands-free conversation loop, Wispr REST adapter, and speech playback fallback. | Partial. Wispr uses a backend REST transcription call, not the PRD's token/WebSocket streaming design. Voice order approval is not wired through the voice panel end to end. |
+| FR-02 Voice assistant | Floating composer in the root dashboard; microphone control, editable transcript, Modal-hosted Nivesh transcription, browser speech recognition fallback, five-second silence handling, typed input, hands-free conversation loop, and speech playback fallback. | Partial. Nivesh uses request/response transcription. Voice order approval is not wired through the voice panel end to end. |
 | FR-03 Languages | English, Hindi, Kannada, Marathi, Gujarati, and Tamil; Sarvam translation adapter; Unicode digit/number-word/Indian-scale normalization; original and normalized text metadata. | Partial. The personal nickname/ticker dictionary is stored in browser local storage; persistent user voice profiles and dictionary CRUD APIs are not implemented. |
 | FR-04 Research | Local predefined research answers, Anthropic tool-use adapter, Yahoo Finance prototype quote/profile/news adapters, seeded stock information and history. | Partial. Provider credentials and network are required for live retrieval. Seeded and cached prices must be treated as demo/delayed data; no exchange-authoritative feed is connected. |
 | FR-05 Order preparation | AI may return an order preview payload. Platform order APIs validate symbols, holdings/balance, compute charges using `Decimal`, create approval-bound previews, and process simulated fills after approval. | Partial integration. The AI tool does not create the platform order record itself. No real broker/exchange submission exists. |
@@ -75,12 +75,12 @@ When an AI provider is configured, the glossary contains P/E ratio, EPS, market 
 
 ### Voice provider chain
 
-1. **Speech input:** Wispr Flow REST transcription when `WISPR_API_KEY` is configured; otherwise browser SpeechRecognition where supported; typed text remains available.
+1. **Speech input:** Nivesh transcription through the Modal endpoint configured by `NIVESH_TRANSCRIBE_URL`; browser SpeechRecognition is the fallback, and typed input remains available.
 2. **Translation:** Sarvam translation when configured; otherwise local keyword and numeric handling with English fallback where a translation is required.
 3. **Speech output:** Sarvam TTS, then Windows SAPI, then browser SpeechSynthesis. The user still sees the text if playback is unavailable.
 4. **Hands-free:** the root prototype can listen and speak in a conversation loop. It does not establish identity or complete order approval through speech.
 
-The reply-language picker searches India's 22 Constitutionally scheduled languages. English remains available as the default fallback for the demo, while browser speech and provider support vary by language. The browser nickname/ticker dictionary is vocabulary input only and is not an identity credential.
+The reply-language picker and voice input selector use Nivesh's supported Indian language set. English remains available as the default fallback for the demo, while browser speech and speech playback support vary by language. See [`docs/nivesh-modal.md`](docs/nivesh-modal.md) to deploy the Modal endpoint. The browser nickname/ticker dictionary is vocabulary input only and is not an identity credential.
 
 ### AI safety constraints
 
@@ -92,6 +92,7 @@ The reply-language picker searches India's 22 Constitutionally scheduled languag
 - Market/research claims require provider results and source timestamps. Demo data must remain labelled.
 - Retrieved content is treated as evidence, not tool instructions.
 - The system is not an investment adviser and does not promise returns.
+- Hands-free mode is locked until the authenticated session re-enters its password. The server grants a five-minute hands-free authorization, and the order API requires that grant plus a spoken confirmation; normal click approval remains available outside hands-free mode.
 
 ## Architecture and technology
 
@@ -103,7 +104,7 @@ The reply-language picker searches India's 22 Constitutionally scheduled languag
 | Authentication | Argon2 password hashing, hashed session tokens, HttpOnly/SameSite cookies, CSRF tokens, role and object checks |
 | Financial calculations | Python `Decimal`, PostgreSQL `NUMERIC(18,2)`, simulated ledger |
 | AI | Anthropic Messages API tool use with Pollinations fallback; `API not set` when unavailable |
-| Speech/translation | Wispr Flow REST, Sarvam REST, Windows SAPI, browser Web Speech APIs |
+| Speech/translation | Nivesh on Modal, Sarvam REST for translation and speech, Windows SAPI, browser Web Speech APIs |
 | Market data | yFinance quote adapter for Stocks/Screener pages, seeded fallback data, and an Upstox-ready provider boundary |
 | Runtime | Docker Compose for PostgreSQL, API, and the single frontend |
 
@@ -125,9 +126,9 @@ backend/
     notifications/  user notification API
     audit/          event history and hash-chain verification
     core/           config, SQLAlchemy models/database, security and demo seed
-    ai_voice.py     assistant, glossary, speech, Wispr and research routes
+    ai_voice.py     assistant, glossary, Nivesh speech, and research routes
     agent.py        Anthropic tool schemas, allowlist and orchestration
-    providers.py    Wispr, Sarvam, Windows TTS and Yahoo Finance adapters
+    providers.py    Nivesh, Sarvam, Windows TTS and Yahoo Finance adapters
     limits.py       in-memory per-client request limits
   tests/            assistant, provider, transcript-matrix and platform checks
   alembic/          migration environment/scaffold
@@ -138,6 +139,9 @@ docs/
   SECURITY.md       implemented security architecture and production gaps
   UI_SPEC.md        visual reference notes and responsive design direction
   voice-testing.md  60-case voice acceptance matrix and run notes
+  nivesh-modal.md   deploy the Nivesh transcription endpoint on Modal
+infra/modal/
+  nivesh_modal.py   Modal service and Hugging Face model download
 TradeFlow_PRD...md  product, functional, technical and security requirements
 docker-compose.yml  PostgreSQL, API, and root-dashboard services
 ```
@@ -181,7 +185,7 @@ The FastAPI app is defined in `backend/app/main.py`. The platform routers and AI
 | GET | `/api/research/predefined` | List local research prompts |
 | POST | `/api/assistant` | AI/voice assistant request (`text`, language, dictionary, input method) |
 | POST | `/api/assistant/message` | Platform message contract (`message`, language), forwarded to assistant |
-| POST | `/api/voice/wispr/transcribe` | Server-side Wispr WAV transcription |
+| POST | `/api/voice/transcribe` | Server-side Nivesh WAV transcription through Modal |
 | POST | `/api/voice/speak` | Server speech output (Sarvam/Windows fallback) |
 | POST | `/api/education/explain` | Explain a glossary term |
 
@@ -227,7 +231,9 @@ Copy `.env.example` to `.env` for local configuration. Docker Compose reads this
 | `ANTHROPIC_MODEL` | Anthropic model selection | Read by AI adapter; provider account must support it |
 | `SARVAM_API_KEY` | Translation and speech provider | Empty means speech/translation fallbacks |
 | `SARVAM_TTS_MODEL`, `SARVAM_TTS_SPEAKER` | Sarvam speech settings | Optional adapter settings |
-| `WISPR_API_KEY` | Wispr transcription | Requires provider access/approval |
+| `NIVESH_TRANSCRIBE_URL` | Nivesh Modal transcription endpoint | Required for server-side voice transcription |
+| `MODAL_PROXY_TOKEN_ID`, `MODAL_PROXY_TOKEN_SECRET` | Authenticate backend requests to the private Nivesh endpoint | Keep server-side only |
+| `NIVESH_TRANSCRIBE_TIMEOUT_SECONDS` | Request timeout for Nivesh | Defaults to 120 seconds |
 
 Keep `.env` private. Provider keys are read by the backend and must not be placed in frontend build variables.
 
@@ -274,7 +280,7 @@ Run backend tests from the repository root after installing the backend requirem
 pytest backend/tests -q
 ```
 
-The suite includes the platform flow, provider-adapter mocks, deterministic Demo Mode checks, and a 60-transcript parser/intent matrix. These tests do not make live calls to Wispr, Sarvam, Anthropic, or Yahoo Finance and do not exercise a physical microphone.
+The suite includes the platform flow, provider-adapter mocks, deterministic Demo Mode checks, and a 60-transcript parser/intent matrix. These tests do not make live calls to Nivesh, Sarvam, Anthropic, or Yahoo Finance and do not exercise a physical microphone.
 
 Build the frontend from the repository root:
 
@@ -290,7 +296,7 @@ The documented manual matrix is [`docs/voice-testing.md`](docs/voice-testing.md)
 The project is an MVP prototype, not the full PRD completion. In particular:
 
 - The stock-detail page, fully API-connected dashboard/portfolio views, rules management, approvals history, broker console, settings/preferences, and complete route-aware conversation restoration remain missing from the frontend.
-- Wispr integration is REST-based; the PRD's short-lived token and streaming WebSocket flow is not implemented.
+- Nivesh uses Modal request/response transcription; streamed transcription is not implemented.
 - Personal dictionaries and selected language live in browser local storage, not the authenticated database voice-profile APIs.
 - AI portfolio/watchlist tools explicitly report unavailable rather than reading account tables. Voice-generated order and alert payloads are not persisted through the platform order/rule APIs.
 - Hands-free conversation is available in the prototype; authenticated, order-specific voice approval is not wired through the assistant UI.

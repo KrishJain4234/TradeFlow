@@ -38,6 +38,13 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
     return user
 
 
+def get_optional_current_user(request: Request, db: Session = Depends(get_db)) -> User | None:
+    try:
+        return get_current_user(request, db)
+    except HTTPException:
+        return None
+
+
 def require_csrf(request: Request, db: Session = Depends(get_db)) -> User:
     user, session = _get_session_from_request(request, db)
     if request.method in ("POST", "PUT", "PATCH", "DELETE"):

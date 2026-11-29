@@ -10,17 +10,19 @@ import {
   normalizeLanguageCode,
   recordSpokenLanguage,
   recordVoiceQuery,
+  NIVESH_LANGUAGES,
 } from './languages'
 
 const API = import.meta.env.VITE_API_URL ?? (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:8000' : '')
 type Action = { id: string; label: string }
 type Reply = { intent: string; message: string; response_language?: string; ui_action?: string; route_target?: string | null; sources?: { label: string; url?: string | null; timestamp?: string | null }[]; suggested_actions?: Action[]; action_payload?: Record<string, unknown> | null; requires_approval?: boolean }
 type Message = { role: 'assistant' | 'user'; text: string; reply?: Reply; orderPlaced?: boolean }
+type PendingHandsFreeOrder = { payload: Record<string, unknown>; messageIndex: number }
 type RecognitionResult = { 0: { transcript: string } }
 type RecognitionEvent = Event & { results: ArrayLike<RecognitionResult> }
 type Recognition = { lang: string; continuous: boolean; interimResults: boolean; onresult: ((event: RecognitionEvent) => void) | null; onerror: ((event: Event) => void) | null; onend: (() => void) | null; start: () => void; stop: () => void }
 type RecognitionConstructor = new () => Recognition
-type WisprCapture = { stream: MediaStream; context: AudioContext; source: MediaStreamAudioSourceNode; processor: ScriptProcessorNode; silentGain: GainNode; chunks: Float32Array[]; lastSpeechAt: number }
+type VoiceCapture = { stream: MediaStream; context: AudioContext; source: MediaStreamAudioSourceNode; processor: ScriptProcessorNode; silentGain: GainNode; chunks: Float32Array[]; lastSpeechAt: number }
 declare global { interface Window { SpeechRecognition?: RecognitionConstructor; webkitSpeechRecognition?: RecognitionConstructor } }
 
 function fmtRs(n: number) {
@@ -59,9 +61,10 @@ function PortfolioSummaryCard({ reply }: { reply: Reply }) {
   )
 }
 
-export default function VoiceAssistant({ onClose, initialPrompt = '', onNavigate, onPortfolioUpdate }: {
+export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = true, onNavigate, onPortfolioUpdate }: {
   onClose: () => void
   initialPrompt?: string
+  isOpen?: boolean
   onNavigate?: (routeTarget: string) => void
   onPortfolioUpdate?: () => void
 }) {
@@ -69,7 +72,7 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', onNavigate
   const [language, setLanguage] = useState(() => getSavedReplyLanguage())
   const [inputLanguage, setInputLanguage] = useState(() => {
     const saved = localStorage.getItem('tradeflow-input-language')
-    return ['auto', 'en', 'hi', 'kn', 'mr', 'gu', 'ta'].includes(saved || '') ? saved! : 'auto'
+    return saved === 'auto' || NIVESH_LANGUAGES.some(item => item.code === saved) ? saved! : 'auto'
   })
   const [detectedInputLanguage, setDetectedInputLanguage] = useState<string | null>(null)
   const [browserSpeechFallback, setBrowserSpeechFallback] = useState(false)
@@ -80,18 +83,28 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', onNavigate
   const [notice, setNotice] = useState('')
   const [listening, setListening] = useState(false)
   const [handsFree, setHandsFree] = useState(false)
+  const [handsFreeUnlocked, setHandsFreeUnlocked] = useState(false)
+  const [unlockOpen, setUnlockOpen] = useState(false)
+  const [unlockPassword, setUnlockPassword] = useState('')
+  const [unlockBusy, setUnlockBusy] = useState(false)
+  const [pendingHandsFreeOrder, setPendingHandsFreeOrder] = useState<PendingHandsFreeOrder | null>(null)
   const [busy, setBusy] = useState(false)
   const [placingOrder, setPlacingOrder] = useState(false)
   const rec = useRef<Recognition | null>(null)
-  const capture = useRef<WisprCapture | null>(null)
+  const capture = useRef<VoiceCapture | null>(null)
   const silence = useRef<number | undefined>(undefined)
   const handsFreeRef = useRef(false)
+  const handsFreeUnlockedRef = useRef(false)
+  const pendingHandsFreeOrderRef = useRef<PendingHandsFreeOrder | null>(null)
   const fromVoice = useRef(false)
   const forceBrowserVoice = useRef(false)
   useEffect(() => { localStorage.setItem('tradeflow-reply-language', language) }, [language])
   useEffect(() => { localStorage.setItem('tradeflow-input-language', inputLanguage) }, [inputLanguage])
   useEffect(() => { localStorage.setItem('tradeflow-dictionary', JSON.stringify(dictionary)) }, [dictionary])
+  useEffect(() => { if (isOpen && initialPrompt) setValue(initialPrompt) }, [initialPrompt, isOpen])
   useEffect(() => { handsFreeRef.current = handsFree }, [handsFree])
+  useEffect(() => { handsFreeUnlockedRef.current = handsFreeUnlocked }, [handsFreeUnlocked])
+  useEffect(() => { pendingHandsFreeOrderRef.current = pendingHandsFreeOrder }, [pendingHandsFreeOrder])
   useEffect(() => () => { window.clearTimeout(silence.current); rec.current?.stop(); if (capture.current) { capture.current.stream.getTracks().forEach(track=>track.stop()); void capture.current.context.close() }; window.speechSynthesis?.cancel() }, [])
 
   async function speak(text: string, outputLanguage = language) {
@@ -118,6 +131,24 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', onNavigate
     if (!prompt || busy) return
     setValue(''); setBusy(true); setNotice(''); setMessages(current => [...current, {role:'user', text:prompt}])
     const inputMethod = fromVoice.current ? 'speech' : 'typed'; fromVoice.current = false
+    const pending = pendingHandsFreeOrderRef.current
+    if (handsFreeRef.current && pending) {
+      if (/\bconfirm\s+and\s+place\b/i.test(prompt)) {
+        setPendingHandsFreeOrder(null)
+        pendingHandsFreeOrderRef.current = null
+        await placeOrder(pending.payload, pending.messageIndex, true)
+      } else if (/\b(cancel|no|stop|reject|नहीं|मत)\b/i.test(prompt)) {
+        setPendingHandsFreeOrder(null)
+        pendingHandsFreeOrderRef.current = null
+        setNotice('Order cancelled. No order was placed.')
+        if (handsFreeRef.current) window.setTimeout(startVoice, 250)
+      } else {
+        setNotice('Say “confirm and place order” to execute, or “cancel” to discard it.')
+        if (handsFreeRef.current) window.setTimeout(startVoice, 250)
+      }
+      setBusy(false)
+      return
+    }
     const requestLanguage = transcriptLanguage || (inputMethod === 'speech' ? detectedInputLanguage || (inputLanguage === 'auto' ? undefined : inputLanguage) : undefined) || language
     setVoiceProfile(recordVoiceQuery(prompt))
     try {
@@ -125,6 +156,12 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', onNavigate
       if (!result.ok) throw new Error('Assistant API error')
       const reply = await result.json() as Reply
       setMessages(current => [...current, {role:'assistant', text:reply.message, reply}])
+      if (handsFreeRef.current && reply.requires_approval && reply.action_payload) {
+        const pendingOrder = { payload: reply.action_payload, messageIndex: messages.length + 1 }
+        setPendingHandsFreeOrder(pendingOrder)
+        pendingHandsFreeOrderRef.current = pendingOrder
+        setNotice('Say “confirm and place order” to execute, or “cancel” to discard it.')
+      }
       if (reply.ui_action === 'NAVIGATE' && reply.route_target) {
         onNavigate?.(reply.route_target)
       }
@@ -140,7 +177,7 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', onNavigate
     }
   }
 
-  async function placeOrder(payload: Record<string, unknown>, messageIndex: number) {
+  async function placeOrder(payload: Record<string, unknown>, messageIndex: number, fromHandsFree = false) {
     if (placingOrder) return
     const symbol = String(payload.symbol ?? '').trim().toUpperCase()
     const side = String(payload.side ?? '').trim().toUpperCase()
@@ -156,7 +193,8 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', onNavigate
       const response = await fetch(`${API}/api/portfolio/voice/order`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ symbol, side, quantity, order_type: orderType }),
+        credentials: 'include',
+        body: JSON.stringify({ symbol, side, quantity, order_type: orderType, hands_free: fromHandsFree, hands_free_confirmation: fromHandsFree }),
       })
       const data = await response.json() as {
         detail?: string
@@ -183,6 +221,11 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', onNavigate
         { role: 'assistant', text: confirmText, reply: confirmReply },
       ])
       onPortfolioUpdate?.()
+      if (fromHandsFree) {
+        setNotice('Order placed by voice.')
+        await speak(confirmText)
+        if (handsFreeRef.current) window.setTimeout(startVoice, 250)
+      }
     } catch {
       setNotice('Unable to reach the order service. Ensure the backend is running.')
     } finally {
@@ -190,22 +233,46 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', onNavigate
     }
   }
 
+  function csrfToken() {
+    return document.cookie.split('; ').find(item => item.startsWith('tradeflow_csrf='))?.split('=').slice(1).join('=') || ''
+  }
+
+  async function unlockHandsFree(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setUnlockBusy(true); setNotice('')
+    try {
+      const response = await fetch(`${API}/api/auth/hands-free/unlock`, {
+        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() },
+        body: JSON.stringify({ password: unlockPassword }),
+      })
+      const payload = await response.json().catch(() => ({})) as { detail?: string }
+      if (!response.ok) throw new Error(payload.detail || 'Hands-free authorization failed.')
+      setHandsFreeUnlocked(true); handsFreeUnlockedRef.current = true; setUnlockOpen(false); setUnlockPassword(''); setHandsFree(true); handsFreeRef.current = true; startVoice()
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Hands-free authorization failed.')
+    } finally { setUnlockBusy(false) }
+  }
+
+  function disableHandsFree() {
+    handsFreeRef.current = false; setHandsFree(false); setHandsFreeUnlocked(false); handsFreeUnlockedRef.current = false; setPendingHandsFreeOrder(null); pendingHandsFreeOrderRef.current = null; stopVoice(); window.speechSynthesis?.cancel()
+  }
+
   function startVoice() {
     if(forceBrowserVoice.current){startBrowserVoice();return}
     void fetch(`${API}/api/health`).then(result => result.json()).then(status => {
-      if (status.voice?.local_whisper || status.voice?.sarvam_stt || status.voice?.sarvam || status.voice?.wispr) void startWisprRecording()
+      if (status.voice?.nivesh) void startNiveshRecording()
       else startBrowserVoice()
     }).catch(() => startBrowserVoice())
   }
 
-  async function startWisprRecording() {
+  async function startNiveshRecording() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}})
       const context = new AudioContext()
       const source = context.createMediaStreamSource(stream)
       const processor = context.createScriptProcessor(4096,1,1)
       const silentGain = context.createGain(); silentGain.gain.value = 0
-      const session: WisprCapture = {stream,context,source,processor,silentGain,chunks:[],lastSpeechAt:performance.now()}
+      const session: VoiceCapture = {stream,context,source,processor,silentGain,chunks:[],lastSpeechAt:performance.now()}
       processor.onaudioprocess = event => {
         if (capture.current !== session) return
         const data = event.inputBuffer.getChannelData(0).slice()
@@ -218,7 +285,7 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', onNavigate
         if (session.chunks.length > 5500) stopVoice()
       }
       source.connect(processor); processor.connect(silentGain); silentGain.connect(context.destination)
-      capture.current = session; setTranscript(''); setValue(''); setDetectedInputLanguage(null); setBrowserSpeechFallback(false); setNotice(inputLanguage === 'auto' ? 'Listening. Sarvam will detect the input language, then local Whisper will transcribe it.' : `Listening in ${getLanguageOption(inputLanguage).name}.`); setListening(true)
+      capture.current = session; setTranscript(''); setValue(''); setDetectedInputLanguage(null); setBrowserSpeechFallback(false); setNotice(inputLanguage === 'auto' ? 'Listening. Nivesh will detect the input language and transcribe your speech.' : `Listening in ${getLanguageOption(inputLanguage).name}.`); setListening(true)
     } catch { setNotice('Microphone access failed. Use browser speech or type your question.'); setListening(false) }
   }
 
@@ -234,7 +301,7 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', onNavigate
     return btoa(binary)
   }
 
-  async function finishWispr(session: WisprCapture) {
+  async function finishNivesh(session: VoiceCapture) {
     try {
       session.processor.disconnect();session.source.disconnect();session.silentGain.disconnect();session.stream.getTracks().forEach(track=>track.stop());
       const audio=encodeWav(session.chunks,session.context.sampleRate);await session.context.close()
@@ -280,25 +347,25 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', onNavigate
       }
       instance.onerror = () => { setNotice('Speech input failed. Edit the transcript or type your question.'); stopVoice() }
       instance.onend = () => { setListening(false); rec.current = null }
-      rec.current = instance; setTranscript(''); setDetectedInputLanguage(null); setBrowserSpeechFallback(true); setNotice(inputLanguage === 'auto' ? 'Listening with your browser’s default language. Automatic detection uses Sarvam when server transcription is available.' : `Listening with your browser in ${getLanguageOption(inputLanguage).name}.`); setListening(true); instance.start()
+      rec.current = instance; setTranscript(''); setDetectedInputLanguage(null); setBrowserSpeechFallback(true); setNotice(inputLanguage === 'auto' ? 'Listening with your browser’s default language.' : `Listening with your browser in ${getLanguageOption(inputLanguage).name}.`); setListening(true); instance.start()
     } catch { setNotice('Microphone permission or speech recognition is unavailable. Type your question instead.'); setListening(false) }
   }
 
   function stopVoice() {
     window.clearTimeout(silence.current)
-    if(capture.current){const current=capture.current;capture.current=null;setListening(false);void finishWispr(current);return}
+    if(capture.current){const current=capture.current;capture.current=null;setListening(false);void finishNivesh(current);return}
     rec.current?.stop();rec.current=null;setListening(false)
   }
 
-  return <div className="voice-overlay"><section className="voice-panel tfai-panel" aria-label="TradeFlow AI and voice assistant">
+  return <div className={'voice-overlay' + (isOpen ? '' : ' voice-overlay-hidden')} aria-hidden={!isOpen}><section className="voice-panel tfai-panel" aria-label="TradeFlow AI and voice assistant">
     <div className="voice-panel-top"><div><span className="section-kicker">TRADEFLOW AI</span><h3>What would you like to know?</h3></div><button className="icon-button" onClick={onClose} aria-label="Close assistant"><X size={18}/></button></div>
     <div className="tfai-controls">
       <div className="tfai-lang-field"><span>Reply language</span><LanguageSelector value={language} onChange={setLanguage} /></div>
-      <label className="tfai-lang-field tfai-input-language"><span>Voice input</span><select aria-label="Voice input language" value={inputLanguage} onChange={event => setInputLanguage(event.target.value)} disabled={listening}><option value="auto">Auto-detect</option><option value="en">English</option><option value="hi">Hindi</option><option value="kn">Kannada</option><option value="mr">Marathi</option><option value="gu">Gujarati</option><option value="ta">Tamil</option></select><small>{detectedInputLanguage ? `${getLanguageOption(detectedInputLanguage).name} detected` : browserSpeechFallback ? 'Browser speech fallback' : inputLanguage === 'auto' ? 'Sarvam detection → local Whisper' : 'Language hint for transcription'}</small></label>
+      <label className="tfai-lang-field tfai-input-language"><span>Voice input</span><select aria-label="Voice input language" value={inputLanguage} onChange={event => setInputLanguage(event.target.value)} disabled={listening}><option value="auto">Auto-detect</option>{NIVESH_LANGUAGES.map(option => <option key={option.code} value={option.code}>{option.name}</option>)}</select><small>{detectedInputLanguage ? `${getLanguageOption(detectedInputLanguage).name} detected` : browserSpeechFallback ? 'Browser speech fallback' : inputLanguage === 'auto' ? 'Nivesh language detection' : 'Language hint for Nivesh'}</small></label>
       <label className="tfai-toggle-label" aria-label="Toggle hands-free mode">
         <Headphones size={15} />
         <span>Hands-free</span>
-        <button type="button" role="switch" aria-checked={handsFree} className={'tfai-toggle' + (handsFree ? ' tfai-toggle-on' : '')} onClick={() => {const next=!handsFree;setHandsFree(next);if(next)startVoice();else{handsFreeRef.current=false;stopVoice();window.speechSynthesis?.cancel()}}}>
+        <button type="button" role="switch" aria-checked={handsFree} className={'tfai-toggle' + (handsFree ? ' tfai-toggle-on' : '')} onClick={() => handsFree ? disableHandsFree() : handsFreeUnlocked ? (setHandsFree(true), handsFreeRef.current = true, startVoice()) : setUnlockOpen(true)}>
           <span className="tfai-toggle-thumb" />
         </button>
       </label>
@@ -338,6 +405,7 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', onNavigate
       ))}
     </div>
     <form className="tfai-composer" onSubmit={(event:FormEvent)=>{event.preventDefault();void send()}}><button type="button" className={listening?'tfai-recording':''} aria-label={listening?'Stop listening':'Start voice input'} onClick={()=>listening?stopVoice():startVoice()}>{listening?<Square size={16}/>:<Mic size={17}/>}</button><input value={value} onChange={event=>{setValue(event.target.value);fromVoice.current=false}} placeholder="Ask about portfolio, markets, or navigate…" aria-label="Ask TradeFlow"/><button type="submit" disabled={!value.trim()||busy} aria-label="Send question"><Send size={15}/></button></form>
-    <footer className="tfai-safety">Orders update your portfolio immediately. AI responses are for education only.</footer>
+    <footer className="tfai-safety">Hands-free orders require password unlock and a spoken confirmation. AI responses are for education only.</footer>
+    {unlockOpen && <div className="tfai-unlock-backdrop"><form className="tfai-unlock-dialog" onSubmit={unlockHandsFree}><button type="button" className="icon-button" onClick={() => setUnlockOpen(false)} aria-label="Close password prompt"><X size={17}/></button><span className="section-kicker">AUTHORIZED SESSION</span><h4>Unlock hands-free mode</h4><p>Enter your account password before voice commands can place an order.</p><label>Password<input type="password" autoFocus value={unlockPassword} onChange={event => setUnlockPassword(event.target.value)} required /></label><button type="submit" className="tfai-unlock-button" disabled={unlockBusy}>{unlockBusy ? 'Verifying…' : 'Unlock hands-free'}</button></form></div>}
   </section></div>
 }

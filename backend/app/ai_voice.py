@@ -250,18 +250,6 @@ def out_of_scope_response(language: str, **base) -> dict:
         suggested_actions=[],
     )
 
-@router.post("/api/voice/wispr/transcribe")
-def transcribe_wispr(request: TranscriptionRequest, http_request: Request):
-    enforce_rate_limit(http_request, "wispr", 5)
-    try:
-        return providers.wispr_transcribe(request.audio, request.language, request.dictionary)
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail="API not set") from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail="Wispr Flow transcription failed; use browser speech or typed input.") from exc
-
 @router.post("/api/voice/transcribe")
 def transcribe_voice(request: TranscriptionRequest, http_request: Request):
     enforce_rate_limit(http_request, "stt", 15)
@@ -544,7 +532,7 @@ def assistant(request: AssistantRequest, http_request: Request):
 
     # Demo mode must not fabricate assistant answers. Voice transcription and
     # playback are separate capabilities: typed text can proceed whenever an
-    # LLM provider is configured, even if Sarvam/Wispr are unavailable.
+    # LLM provider is configured, even if Nivesh or playback is unavailable.
     if not ((providers.get_anthropic_key() or "").strip() or (providers.get_pollinations_key() or "").strip()):
         return api_not_set_response(
             language,

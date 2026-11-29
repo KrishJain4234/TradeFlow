@@ -109,7 +109,7 @@ def health():
         "pollinations_configured": bool(voice_status["pollinations"]),
         "anthropic_configured": bool(voice_status["anthropic"]),
         "sarvam_configured": bool(settings.SARVAM_API_KEY),
-        "wispr_configured": bool(settings.WISPR_API_KEY),
+        "nivesh_configured": bool(voice_status["nivesh"]),
         "mode": "integrated" if (voice_status["anthropic"] or voice_status["pollinations"]) else "unavailable",
         "languages": {"en": "English", "hi": "Hindi", "kn": "Kannada", "mr": "Marathi", "gu": "Gujarati", "ta": "Tamil"},
         "voice": voice_status,
