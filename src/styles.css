@@ -458,4 +458,7 @@ footer { color:#777; background:#fff; }footer .logo,footer .logo-flow { color:#1
 @media (max-width: 760px) {
   .hero-kicker { margin-bottom: 13px; font-size: 9px; }
   .hero-detail { display: none; }
+  .welcome-strip { margin-top: 150px; padding-top: 0; text-align: center; }
+  .welcome-message { margin-bottom: 15px; }
+  .quick-actions { justify-content: center; }
 }

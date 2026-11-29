@@ -220,6 +220,7 @@ function App() {
         : <>
             <Hero />
             <div className="welcome-strip">
+              <div className="welcome-message"><strong>Your market day starts here.</strong></div>
               <div className="quick-actions">
                 <button><Mic size={16} /> Voice search</button>
                 <button onClick={openPortfolio}><Wallet size={16} /> View demo portfolio</button>
@@ -251,7 +252,7 @@ function App() {
       )}
     </div>
     {voiceOpen && <VoicePanel onClose={() => setVoiceOpen(false)} initialPrompt={voicePrompt} />}
-    {loginOpen && <DemoLoginDialog onClose={() => { setLoginOpen(false); setContinueToPortfolio(false) }} onSuccess={handleDemoLogin} />}
+    {loginOpen && <DemoLoginDialog onClose={() => setLoginOpen(false)} onSuccess={handleDemoLogin} />}
   </div>
 }
 
