@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, Search } from 'lucide-react'
-import { getLanguageOption, WISPR_LANGUAGES } from './languages'
+import { getLanguageOption, NIVESH_LANGUAGES } from './languages'
 
 type LanguageSelectorProps = {
   value: string
@@ -19,13 +19,13 @@ export default function LanguageSelector({ value, onChange }: LanguageSelectorPr
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     return q
-      ? WISPR_LANGUAGES.filter(
+      ? NIVESH_LANGUAGES.filter(
           lang =>
             lang.name.toLowerCase().includes(q) ||
             lang.nativeName.toLowerCase().includes(q) ||
             lang.code.toLowerCase().includes(q),
         )
-      : WISPR_LANGUAGES
+      : NIVESH_LANGUAGES
   }, [query])
 
   useEffect(() => {

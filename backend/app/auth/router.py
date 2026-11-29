@@ -10,7 +10,8 @@ from app.core.security import (
 )
 from app.audit.service import record_audit_event
 from app.auth.deps import get_current_user, require_csrf
-from app.auth.schemas import RegisterRequest, LoginRequest, UserResponse
+from app.auth.schemas import RegisterRequest, LoginRequest, HandsFreeUnlockRequest, UserResponse
+from app.auth.hands_free import authorize as authorize_hands_free, revoke as revoke_hands_free
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -113,11 +114,19 @@ def logout(request: Request, response: Response, user: User = Depends(require_cs
         sess = db.query(UserSession).filter(UserSession.token_hash == hash_token(raw_token)).first()
         if sess:
             sess.revoked_at = datetime.now(timezone.utc)
+    revoke_hands_free(user.id)
     record_audit_event(db, user.id, "USER_LOGOUT", user.id)
     db.commit()
     response.delete_cookie(settings.SESSION_COOKIE_NAME, path="/")
     response.delete_cookie(settings.CSRF_COOKIE_NAME, path="/")
     return {"status": "logged_out"}
+
+
+@router.post("/hands-free/unlock")
+def unlock_hands_free(payload: HandsFreeUnlockRequest, user: User = Depends(require_csrf)):
+    if not verify_password(payload.password, user.password_hash):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid password")
+    return {"authorized": True, "expires_in": authorize_hands_free(user.id)}
 
 
 @router.get("/me", response_model=UserResponse)

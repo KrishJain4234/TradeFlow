@@ -318,18 +318,15 @@ The frontend:
 
 *Step 2: Speech Recognition*
 
-Wispr Flow is the preferred speech-to-text provider.
+Nivesh is the Modal-hosted speech-to-text provider.
 
-The frontend should:
+The frontend should send completed WAV recordings to the backend, which calls the private Modal endpoint configured by `NIVESH_TRANSCRIBE_URL`. The frontend should:
 
-- Request a short-lived authentication token from the backend.
-- Establish a secure WebSocket connection.
-- Stream mono audio in the format required by Wispr Flow.
-- Send language hints, the stock ticker dictionary and the user's personal dictionary where supported.
-- Receive transcription updates.
-- Display the transcript to the user.
+- Record mono audio and send it to the backend as a transcription request.
+- Send a selected language hint or request automatic language identification.
+- Display the returned transcript for review and editing before sending it to the assistant.
 
-The backend must never expose a permanent Wispr API key in frontend code.
+Modal endpoint credentials must remain in backend environment variables and never be exposed in frontend code.
 
 *Step 3: Silence Detection*
 
@@ -365,20 +362,20 @@ The assistant responds with:
 
 **Voice Fallback**
 
-If Wispr Flow is unavailable:
+If Nivesh is unavailable:
 
 - Check whether browser speech recognition is supported.
 - If supported, offer browser-based speech recognition.
 - Always provide typed input as a fallback.
 - Display a clear message explaining which voice service is unavailable.
 
-The application must remain usable without a Wispr API key.
+The application must remain usable without a configured Nivesh endpoint.
 
 **Hands-Free Mode**
 
 Hands-free mode lets users run a full conversation without touching the screen.
 
-- Wispr Flow handles speech input.
+- Nivesh handles speech input.
 - Sarvam TTS is the preferred provider for spoken responses, especially for Indian languages.
 - Windows speech synthesis is the secondary option where Sarvam is unavailable or not configured.
 - Browser SpeechSynthesis remains the final fallback.
@@ -400,8 +397,8 @@ Hands-free mode must never be the only way to complete an action.
 
 **API availability logic**
 
-- Check whether the Wispr Flow API key exists.
-- If configured, enable Wispr Flow transcription.
+- Check whether `NIVESH_TRANSCRIBE_URL` exists.
+- If configured, enable Nivesh transcription.
 - If unavailable, show a typed input option.
 - If browser speech recognition is supported, optionally provide it as another fallback.
 - Never prevent users from accessing the rest of the application because voice recognition is unavailable.
@@ -897,7 +894,7 @@ Endpoint: POST /api/education/explain.
 - Select a suitable voice for the user's preferred language.
 - Provide text even when a voice is unavailable.
 
-Important Wispr Flow clarification: Wispr Flow is used for speech input and transcription. It does not create this popup or provide its spoken explanation. React creates the popup, the AI generates the explanation and the text-to-speech provider reads it aloud.
+Important Nivesh clarification: Nivesh is used for speech input and transcription. It does not create this popup or provide its spoken explanation. React creates the popup, the AI generates the explanation and the text-to-speech provider reads it aloud.
 
 *Fallback*
 
@@ -1090,7 +1087,7 @@ True end-to-end encryption is different. If the backend AI needs to read a messa
 | Database              | PostgreSQL                                                                           |
 | Background processing | Celery workers (RabbitMQ broker); asyncio for request-scoped I/O                                                                       |
 | AI agent              | Anthropic SDK with tool use                                                          |
-| Speech input          | Wispr Flow                                                                           |
+| Speech input          | Nivesh speech-to-text deployed on Modal                                            |
 | Voice output          | Sarvam TTS (preferred), Windows speech synthesis, Browser SpeechSynthesis (fallback) |
 | Charts                | Lightweight charting library                                                         |
 | Market data           | yfinance for prototype data                                                          |
@@ -1329,7 +1326,7 @@ This structure allows the frontend to display the correct component without tryi
 | Insufficient demo balance   | Reject order preview                                    |
 | Market data unavailable     | Show unavailable status                                 |
 | Old market data             | Display its timestamp                                   |
-| Wispr unavailable           | Offer supported fallback                                |
+| Nivesh unavailable           | Offer browser recognition or typed input                |
 | Microphone denied           | Offer typed input                                       |
 | AI provider unavailable     | Show service unavailable and preserve manual navigation |
 | Research API not configured | Show "API not set" and offer predefined queries         |
@@ -1352,7 +1349,7 @@ All features listed under **Must Have** are required parts of the TradeFlow MVP.
 
 - Dashboard with clearly labelled demo data or available market data.
 - Floating voice assistant.
-- Voice transcription through Wispr Flow when configured.
+- Voice transcription through the Nivesh Modal endpoint when configured.
 - Typed fallback.
 - Intent detection.
 - Stock research with source references and predefined knowledge-based queries.
@@ -1396,7 +1393,7 @@ The following capabilities are not part of the hackathon MVP because they requir
 
 | **Dependency**          | **Purpose**                          | **Fallback**                                                                 |
 | ----------------------- | ------------------------------------ | ---------------------------------------------------------------------------- |
-| Wispr Flow              | Speech-to-text                       | Browser speech recognition where supported, then typed input                 |
+| Nivesh              | Modal-hosted speech-to-text           | Browser speech recognition where supported, then typed input                 |
 | Sarvam TTS              | Spoken responses in Indian languages | Windows speech synthesis, then browser SpeechSynthesis                       |
 | Anthropic API           | AI agent                             | Clear unavailable state and deterministic local demo flows                   |
 | Market data provider    | Prices and history                   | Show unavailable state; never invent current values                          |
@@ -1410,7 +1407,7 @@ The app must start and its main dashboard must work without secret keys.
 
 Optional integrations should display a clear configuration message when their credentials are missing.
 
-Example: "Wispr Flow is not configured. You can still use typed commands."
+Example: "Nivesh is not configured. You can still use typed commands."
 
 
 
@@ -1531,7 +1528,7 @@ The README must explain:
 - Docker startup.
 - Demo account or registration process.
 - How to test the main features.
-- Which integrations require API keys (including Wispr Flow and Sarvam TTS).
+- Which integrations require credentials (including Modal access for Nivesh and Sarvam TTS).
 
 The application must not require judges to configure external API keys just to see the dashboard and test its basic functionality.
 

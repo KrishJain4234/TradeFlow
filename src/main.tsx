@@ -23,7 +23,7 @@ import tradeflowLogo from './assets/tradeflow-logo-transparent.svg'
 const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
 if (favicon) favicon.href = tradeflowLogo
 
-const DEMO_CREDENTIALS = { email: 'demo@tradeflow.in', password: 'TradeFlowDemo1!' }
+const DEMO_CREDENTIALS = { email: 'demo@tradeflow.in', password: 'Demo1234!' }
 const DEMO_SESSION_KEY = 'tradeflow-demo-session'
 
 type Market = { name: string; value: string; delta: string; positive?: boolean }
@@ -253,13 +253,22 @@ function DemoLoginDialog({ onClose, onSuccess }: { onClose: () => void; onSucces
   const [password, setPassword] = useState(DEMO_CREDENTIALS.password)
   const [error, setError] = useState('')
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (email.trim().toLowerCase() !== DEMO_CREDENTIALS.email || password !== DEMO_CREDENTIALS.password) {
-      setError('Those demo credentials don’t match. Please try again.')
-      return
+    setError('')
+    try {
+      const response = await fetch(`${API}/api/auth/login`, {
+        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), password }),
+      })
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({})) as { detail?: string }
+        throw new Error(payload.detail || 'Those demo credentials don’t match. Please try again.')
+      }
+      onSuccess()
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Login failed. Please try again.')
     }
-    onSuccess()
   }
 
   return <div className="login-overlay" role="presentation">
@@ -472,8 +481,8 @@ function VoiceProfilePage({ onBack }: { onBack: () => void }) {
   )
 }
 
-function VoicePanel({ onClose, initialPrompt, onNavigate, onPortfolioUpdate }: { onClose: () => void; initialPrompt?: string; onNavigate?: (routeTarget: string) => void; onPortfolioUpdate?: () => void }) {
-  return <VoiceAssistant onClose={onClose} initialPrompt={initialPrompt} onNavigate={onNavigate} onPortfolioUpdate={onPortfolioUpdate} />
+function VoicePanel({ onClose, initialPrompt, isOpen, onNavigate, onPortfolioUpdate }: { onClose: () => void; initialPrompt?: string; isOpen: boolean; onNavigate?: (routeTarget: string) => void; onPortfolioUpdate?: () => void }) {
+  return <VoiceAssistant onClose={onClose} initialPrompt={initialPrompt} isOpen={isOpen} onNavigate={onNavigate} onPortfolioUpdate={onPortfolioUpdate} />
 }
 
 function App() {
@@ -594,7 +603,7 @@ function App() {
         </button>
       )}
     </div>
-    {voiceOpen && <VoicePanel onClose={() => setVoiceOpen(false)} initialPrompt={voicePrompt} onNavigate={handleAiNavigate} onPortfolioUpdate={handlePortfolioVoiceUpdate} />}
+    <VoicePanel isOpen={voiceOpen} onClose={() => setVoiceOpen(false)} initialPrompt={voicePrompt} onNavigate={handleAiNavigate} onPortfolioUpdate={handlePortfolioVoiceUpdate} />
     {loginOpen && <DemoLoginDialog onClose={() => setLoginOpen(false)} onSuccess={handleDemoLogin} />}
   </div>
 }

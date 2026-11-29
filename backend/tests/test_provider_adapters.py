@@ -11,25 +11,31 @@ from app import agent, providers
 
 
 class ProviderAdapterTests(unittest.TestCase):
-    def test_wispr_sends_audio_and_dictionary_server_side(self):
-        audio = base64.b64encode(b"RIFF" + b"\0" * 24).decode()
+    def test_nivesh_sends_audio_and_language_to_modal(self):
+        audio = "UklGR" + base64.b64encode(b"audio-bytes").decode()
         response = MagicMock()
-        response.json.return_value = {"text":"Buy 10 shares of Reliance", "detected_language":"en"}
-        with patch.dict(os.environ, {"WISPR_API_KEY":"server-only"}), patch("app.providers.httpx.post", return_value=response) as post:
-            result = providers.wispr_transcribe(audio,"en",{"my Reliance":"RELIANCE"})
-        self.assertEqual(result["text"],"Buy 10 shares of Reliance")
+        response.json.return_value = {"text": "Buy 10 shares of Reliance", "language": "en"}
+        with patch.dict(os.environ, {
+            "NIVESH_TRANSCRIBE_URL": "https://nivesh.modal.run",
+            "MODAL_PROXY_TOKEN_ID": "modal-id",
+            "MODAL_PROXY_TOKEN_SECRET": "modal-secret",
+        }), patch("app.providers.httpx.post", return_value=response) as post:
+            result = providers.nivesh_transcribe(audio, "auto", {"my Reliance": "RELIANCE"})
+        self.assertEqual(result["provider"], "Nivesh")
+        self.assertEqual(result["text"], "Buy 10 shares of Reliance")
         call = post.call_args
-        self.assertEqual(call.kwargs["headers"]["Authorization"],"Bearer server-only")
-        self.assertIn("my Reliance",call.kwargs["json"]["context"]["dictionary_context"])
-        self.assertEqual(call.kwargs["json"]["audio"],audio)
+        self.assertEqual(call.args[0], "https://nivesh.modal.run")
+        self.assertEqual(call.kwargs["headers"]["Modal-Key"], "modal-id")
+        self.assertEqual(call.kwargs["headers"]["Modal-Secret"], "modal-secret")
+        self.assertEqual(call.kwargs["json"], {"audio": audio, "language": "auto", "dictionary": {"my Reliance": "RELIANCE"}})
 
-    def test_wispr_requires_wav_and_never_runs_without_key(self):
-        with patch.dict(os.environ, {}, clear=True):
+    def test_nivesh_requires_modal_configuration_and_wav(self):
+        with patch.dict(os.environ, {"NIVESH_TRANSCRIBE_URL": ""}, clear=True):
             with self.assertRaises(RuntimeError):
-                providers.wispr_transcribe("UklGRg==","en",{})
-        with patch.dict(os.environ, {"WISPR_API_KEY":"configured"}):
+                providers.nivesh_transcribe("UklGRg==", "en", {})
+        with patch.dict(os.environ, {"NIVESH_TRANSCRIBE_URL": "https://nivesh.modal.run"}):
             with self.assertRaises(ValueError):
-                providers.wispr_transcribe("d2VibQ==","en",{})
+                providers.nivesh_transcribe("d2VibQ==", "en", {})
 
     def test_sarvam_translation_uses_private_key_and_selected_target(self):
         response = MagicMock()
@@ -145,28 +151,13 @@ class ProviderAdapterTests(unittest.TestCase):
         self.assertEqual(result["ui_action"], "NAVIGATE")
         self.assertEqual(result["route_target"], "/mutual-funds/hdfc-flexi-cap")
 
-    @unittest.skipIf(providers._resolve_merged_model_dir() is None, "Local merged Whisper model not present in repo")
-    def test_merged_whisper_model_dir_is_detected(self):
-        resolved = providers._resolve_merged_model_dir()
-        self.assertIsNotNone(resolved)
-        self.assertEqual(resolved.name, "merged")
-
-    def test_transcribe_audio_uses_local_whisper_primary_and_sarvam_fallback(self):
-        wav = base64.b64encode(b"RIFF" + b"\0" * 24).decode()
-        with patch("app.providers.local_whisper_transcribe", return_value={"text": "Buy HDFC", "language": "en", "provider": "local-whisper-merged"}) as local_mock, patch("app.providers.sarvam_transcribe") as sarvam_mock:
-            primary = providers.transcribe_audio(wav, "en", {})
-        self.assertEqual(primary["provider"], "local-whisper-merged")
-        self.assertEqual(primary["text"], "Buy HDFC")
-        local_mock.assert_called_once()
-        sarvam_mock.assert_not_called()
-
-        sarvam_resp = MagicMock()
-        sarvam_resp.json.return_value = {"transcript": "HDFC flexi cap dikhao", "language_code": "hi-IN"}
-        with patch("app.providers.local_whisper_transcribe", side_effect=RuntimeError("model unavailable")), patch.dict(os.environ, {"SARVAM_API_KEY": "server-only"}), patch("app.providers.httpx.post", return_value=sarvam_resp) as post_mock:
-            fallback = providers.transcribe_audio(wav, "hi", {})
-        self.assertEqual(fallback["provider"], "sarvam")
-        self.assertEqual(fallback["text"], "HDFC flexi cap dikhao")
-        self.assertEqual(post_mock.call_args.kwargs["headers"]["api-subscription-key"], "server-only")
+    def test_transcribe_audio_uses_nivesh_as_its_server_provider(self):
+        wav = "UklGR" + base64.b64encode(b"audio-bytes").decode()
+        expected = {"text": "Buy HDFC", "language": "en", "provider": "Nivesh"}
+        with patch("app.providers.nivesh_transcribe", return_value=expected) as nivesh_mock:
+            result = providers.transcribe_audio(wav, "en", {})
+        self.assertEqual(result, expected)
+        nivesh_mock.assert_called_once_with(wav, "en", {})
 
 
 if __name__ == "__main__":

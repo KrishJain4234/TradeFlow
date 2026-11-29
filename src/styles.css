@@ -391,6 +391,14 @@ footer .logo-image { width:44px; height:44px; }
 .cta-section { color:#fff; background:#111; }.cta-section p { color:#ccc; }.cta-section .section-kicker { color:#fff; }.cta-section .primary-button { background:#fff; color:#111; }.cta-section .primary-button:hover { background:#eee; }
 footer { color:#777; background:#fff; }footer .logo,footer .logo-flow { color:#111; }footer button { color:#666; }
 .voice-overlay,.login-overlay { background:rgba(255,255,255,.78); }.voice-panel,.login-dialog { background:#fff; color:#111; border-color:#d5d5d5; box-shadow:0 30px 90px rgba(0,0,0,.16); }.voice-panel h3,.login-dialog h2 { color:#111; }.icon-button,.login-close { color:#111; border-color:#d5d5d5; }.voice-wave span { background:#111; }.voice-suggestions button { color:#555; border-color:#d5d5d5; }.voice-suggestions button:hover { color:#111; border-color:#111; }
+.tfai-unlock-backdrop { position:fixed; inset:0; z-index:20; display:grid; place-items:center; padding:20px; background:rgba(17,17,17,.35); backdrop-filter:blur(4px); }
+.tfai-unlock-dialog { position:relative; display:grid; gap:12px; width:min(380px,100%); padding:25px; border:1px solid #d5d5d5; border-radius:16px; background:#fff; color:#111; box-shadow:0 24px 70px rgba(0,0,0,.2); }
+.tfai-unlock-dialog .icon-button { position:absolute; top:12px; right:12px; }
+.tfai-unlock-dialog h4 { margin:0; font:700 22px 'Space Grotesk',sans-serif; }
+.tfai-unlock-dialog p { margin:0; color:#666; font-size:12px; line-height:1.5; }
+.tfai-unlock-dialog label { display:grid; gap:6px; color:#555; font-size:12px; font-weight:700; }
+.tfai-unlock-dialog input { height:40px; padding:0 10px; border:1px solid #d5d5d5; border-radius:8px; color:#111; background:#fff; }
+.tfai-unlock-button { height:40px; border:0; border-radius:8px; color:#fff; background:#111; font-weight:700; }
 .tfai-panel { color:#111; }
 .tfai-controls { color:#777; }
 .tfai-controls select,.tfai-controls button { border-color:#d5d5d5; color:#111; background:#f5f5f5; }
@@ -501,6 +509,7 @@ footer { color:#777; background:#fff; }footer .logo,footer .logo-flow { color:#1
 
 /* Docked bottom-right AI assistant window (rest of screen stays visible & interactive) */
 .voice-overlay { inset: auto; right: 20px; bottom: 20px; left: auto; top: auto; display: block; padding: 0; background: transparent !important; backdrop-filter: none !important; pointer-events: none; }
+.voice-overlay-hidden { visibility: hidden; opacity: 0; pointer-events: none !important; }
 .tfai-panel { pointer-events: auto; width: min(420px, calc(100vw - 24px)); height: min(580px, calc(100vh - 96px)); max-height: min(580px, calc(100vh - 96px)); padding: 18px; display: flex; flex-direction: column; overflow: hidden; border-radius: 20px; box-shadow: 0 22px 60px rgba(15, 23, 42, .24); }
 .tfai-panel .tfai-messages { flex: 1; min-height: 150px; max-height: none; overflow-y: auto; }
 .tfai-panel .voice-panel-top h3 { font-size: 20px; }
