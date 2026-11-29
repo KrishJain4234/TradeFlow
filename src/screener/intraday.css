@@ -1,0 +1,464 @@
+.intraday-page {
+  min-height: calc(100vh - 140px);
+  padding: 28px;
+  color: #252525;
+  background: #fff;
+}
+
+.intraday-header {
+  margin-bottom: 28px;
+}
+
+.intraday-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.intraday-title-wrap h1 {
+  margin: 0;
+  color: #303030;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -.04em;
+}
+
+.intraday-refresh {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #858585;
+  cursor: pointer;
+}
+
+.intraday-refresh:hover:not(:disabled) {
+  background: #f1f1f1;
+  color: #222;
+}
+
+.intraday-refresh:disabled {
+  cursor: wait;
+}
+
+.intraday-spin {
+  animation: intraday-spin 1s linear infinite;
+}
+
+@keyframes intraday-spin {
+  to { transform: rotate(360deg); }
+}
+
+.intraday-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.intraday-extra-wrap {
+  position: relative;
+}
+
+.intraday-filter-icon {
+  display: grid;
+  place-items: center;
+  width: 43px;
+  height: 43px;
+  border: 1px solid #e8e8e8;
+  border-radius: 50%;
+  background: #fff;
+  color: #4a4a4a;
+  cursor: pointer;
+}
+
+.intraday-filter-icon:hover,
+.intraday-filter-icon.active {
+  background: #f6f6f6;
+  border-color: #cfcfcf;
+}
+
+.intraday-toolbar-divider {
+  height: 34px;
+  margin: 0 2px;
+  border-left: 1px solid #e5e5e5;
+}
+
+.intraday-filter-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 43px;
+  padding: 0 14px;
+  border: 1px solid #e8e8e8;
+  border-radius: 24px;
+  background: #fff;
+  color: #414141;
+}
+
+.intraday-filter-pill:hover {
+  border-color: #cfcfcf;
+}
+
+.intraday-filter-pill select {
+  max-width: 190px;
+  appearance: none;
+  border: 0;
+  outline: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.intraday-filter-pill svg {
+  pointer-events: none;
+  flex: 0 0 auto;
+  color: #555;
+}
+
+.intraday-sector-filter {
+  position: absolute;
+  top: 52px;
+  left: 0;
+  z-index: 5;
+  display: grid;
+  gap: 7px;
+  min-width: 190px;
+  padding: 12px;
+  border: 1px solid #e4e4e4;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .12);
+  color: #555;
+  font-size: 12px;
+}
+
+.intraday-sector-filter select {
+  width: 100%;
+  padding: 8px 9px;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  background: #fff;
+  color: #222;
+  font: inherit;
+}
+
+.intraday-clear {
+  padding: 5px 2px;
+  border: 0;
+  border-bottom: 1px dashed #c9c9c9;
+  background: transparent;
+  color: #858585;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.intraday-clear:hover {
+  color: #222;
+  border-color: #555;
+}
+
+.intraday-result-count {
+  margin-left: auto;
+  color: #858585;
+  font-size: 12px;
+}
+
+.intraday-table-wrap {
+  width: 100%;
+  overflow: auto;
+  border: 1px solid #e7e7e7;
+  border-radius: 18px;
+  background: #fff;
+}
+
+.intraday-table {
+  width: 100%;
+  min-width: 1120px;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: #363636;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.intraday-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 58px;
+  padding: 0 16px;
+  background: #f7f7f7;
+  color: #777;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.intraday-table thead th:first-child {
+  padding-left: 26px;
+  border-top-left-radius: 17px;
+}
+
+.intraday-table thead th:last-child {
+  border-top-right-radius: 17px;
+}
+
+.intraday-company-heading {
+  min-width: 260px;
+}
+
+.intraday-sort-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.intraday-sort-button:hover,
+.intraday-sort-button span {
+  color: #444;
+}
+
+.intraday-table tbody tr {
+  height: 89px;
+  transition: background .12s ease;
+}
+
+.intraday-table tbody tr:hover {
+  background: #f8f8f8;
+}
+
+.intraday-table tbody tr:not(:last-child) td {
+  border-bottom: 1px solid #f3f3f3;
+}
+
+.intraday-table tbody td {
+  padding: 12px 16px;
+  white-space: nowrap;
+}
+
+.intraday-company {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 260px;
+  padding-left: 20px !important;
+}
+
+.intraday-company-mark {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  border: 1px solid #e8e8e8;
+  border-radius: 9px;
+  background: #fff;
+  color: #516c60;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.intraday-company-name {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.intraday-company-name strong {
+  overflow: hidden;
+  max-width: 195px;
+  color: #252525;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.intraday-company-name small {
+  color: #929292;
+  font-size: 10px;
+}
+
+.intraday-chart-cell {
+  width: 145px;
+}
+
+.intraday-sparkline {
+  display: block;
+  width: 116px;
+  height: 32px;
+  overflow: visible;
+}
+
+.intraday-sparkline polyline {
+  fill: none;
+  stroke: #10b981;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.intraday-sparkline.negative polyline {
+  stroke: #e05b62;
+}
+
+.intraday-sparkline-base {
+  stroke: #dedede;
+  stroke-width: 1;
+}
+
+.intraday-no-chart,
+.intraday-neutral {
+  color: #929292;
+}
+
+.intraday-price {
+  font-weight: 500;
+}
+
+.intraday-positive,
+.intraday-negative {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-weight: 600;
+}
+
+.intraday-positive {
+  color: #08a77c;
+}
+
+.intraday-negative {
+  color: #df544d;
+}
+
+.intraday-performance-track {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 105px;
+  color: #aaa;
+  font-size: 10px;
+}
+
+.intraday-performance-line {
+  position: relative;
+  width: 72px;
+  height: 4px;
+  border-radius: 4px;
+  background: #e9e9e9;
+}
+
+.intraday-performance-line i {
+  position: absolute;
+  top: -4px;
+  width: 4px;
+  height: 12px;
+  border-radius: 2px;
+  background: #4b4b4b;
+  transform: translateX(-50%);
+}
+
+.intraday-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  opacity: .14;
+  transition: opacity .12s ease;
+}
+
+.intraday-table tbody tr:hover .intraday-actions,
+.intraday-table tbody tr:first-child .intraday-actions {
+  opacity: 1;
+}
+
+.intraday-actions button {
+  display: grid;
+  place-items: center;
+  width: 39px;
+  height: 42px;
+  border: 1px solid #e8e8e8;
+  border-radius: 10px;
+  background: #fff;
+  color: #555;
+}
+
+.intraday-actions button:disabled {
+  cursor: not-allowed;
+}
+
+.intraday-actions .intraday-buy,
+.intraday-actions .intraday-sell {
+  width: 44px;
+  border-color: transparent;
+  color: #fff;
+  font-weight: 700;
+}
+
+.intraday-actions .intraday-buy {
+  background: #13b98c;
+}
+
+.intraday-actions .intraday-sell {
+  background: #ef5c4a;
+}
+
+.intraday-empty {
+  height: 150px;
+  color: #777;
+  text-align: center;
+}
+
+.intraday-loading-row td {
+  color: #898989;
+  text-align: center;
+}
+
+.intraday-disclaimer {
+  margin: 12px 2px 0;
+  color: #878787;
+  font-size: 11px;
+}
+
+@media (max-width: 760px) {
+  .intraday-page {
+    padding: 24px 14px 60px;
+  }
+
+  .intraday-title-wrap h1 {
+    font-size: 24px;
+  }
+
+  .intraday-toolbar {
+    gap: 7px;
+  }
+
+  .intraday-filter-pill {
+    min-height: 38px;
+    padding: 0 10px;
+  }
+
+  .intraday-filter-icon {
+    width: 38px;
+    height: 38px;
+  }
+
+  .intraday-result-count {
+    width: 100%;
+    margin: 4px 0 0;
+  }
+}

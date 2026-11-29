@@ -1,12 +1,21 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import VoiceAssistant from './voice/VoiceAssistant'
 import LearnPage from './learn/LearnPage'
-import PortfolioPage from './portfolio/PortfolioPage'
+import MutualFundsPage from './funds/MutualFundsPage'
+import PortfolioPage, { PortfolioPerformanceChart } from './portfolio/PortfolioPage'
+import MarketPage from './market/MarketPage'
+import IpoPage from './market/IpoPage'
+import StockScreenerPage from './screener/StockScreenerPage'
+import IntradayStocksPage from './screener/IntradayStocksPage'
+import BrokerWorkspace from './broker/BrokerWorkspace'
 import {
   ArrowUpRight, AudioLines, Bell, ChevronDown,
   CircleDollarSign, Command, Gem, Globe2, GraduationCap, LayoutGrid, LineChart,
+  LockKeyhole, LogOut, Mic, MoreHorizontal, Search, ShieldCheck, Sparkles, TrendingUp,
+  Wallet, X, BarChart2, Hash, MessageSquare, ArrowLeft
   Mic, MoreHorizontal, Search, Sparkles, TrendingUp,
   Wallet, X
 } from 'lucide-react'
@@ -17,10 +26,10 @@ import tradeflowLogo from './assets/tradeflow-logo-transparent.svg'
 const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
 if (favicon) favicon.href = tradeflowLogo
 
-const DEMO_CREDENTIALS = { email: 'demo@tradeflow.in', password: 'TradeFlowDemo1!' }
 const DEMO_SESSION_KEY = 'tradeflow-demo-session'
 
 type Market = { name: string; value: string; delta: string; positive?: boolean }
+type LiveMarketQuote = { symbol: string; price: number; change_percent: number | null }
 
 const markets: Market[] = [
   { name: 'NIFTY 50', value: '25,607.20', delta: '1.07%' },
@@ -28,6 +37,7 @@ const markets: Market[] = [
   { name: 'BANK NIFTY', value: '58,122.30', delta: '0.44%', positive: true },
   { name: 'GOLD / 10g', value: '₹72,890', delta: '1.48%', positive: true },
 ]
+const API = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
 const holdings = [
   { name: 'HDFC Bank', symbol: 'HDFCBANK', amount: '₹48,240', return: '+8.46%', positive: true, color: '#6aa9ff' },
@@ -40,13 +50,13 @@ const menuGroups = [
     { label: 'Stocks', icon: CircleDollarSign, tone: 'blue' },
     { label: 'Mutual funds', icon: Sparkles, tone: 'purple' },
     { label: 'ETFs', icon: LineChart, tone: 'teal' },
-    { label: 'Digital gold', icon: Gem, tone: 'gold' },
   ] },
   { title: 'Tools of the trade', items: [
     { label: 'Screener', icon: LayoutGrid, tone: 'orange' },
     { label: 'Portfolio', icon: Wallet, tone: 'blue' },
     { label: 'Learn', icon: GraduationCap, tone: 'teal' },
     { label: 'Alerts', icon: Bell, tone: 'green' },
+    { label: 'Broker workspace', icon: ShieldCheck, tone: 'orange' },
   ] },
 ]
 
@@ -55,8 +65,33 @@ function Logo({ onClick }: { onClick: () => void }) {
 }
 
 function MarketTicker() {
-  const items = [...markets, ...markets]
-  return <div className="ticker" aria-label="Market ticker"><div className="ticker-track">{items.map((market, i) => <span className="ticker-item" key={`${market.name}-${i}`}><b>{market.name}</b><strong>{market.value}</strong><em className={market.positive ? 'up' : 'down'}>{market.positive ? '▲' : '▼'} {market.delta}</em></span>)}</div></div>
+  const [quotes, setQuotes] = useState<LiveMarketQuote[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    let active = true
+    fetch(`${API}/api/market/live`)
+      .then(response => {
+        if (!response.ok) throw new Error('Market data unavailable')
+        return response.json() as Promise<{ quotes?: LiveMarketQuote[] }>
+      })
+      .then(payload => {
+        if (active) setQuotes(payload.quotes ?? [])
+      })
+      .catch(() => {
+        if (active) setQuotes([])
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => { active = false }
+  }, [])
+
+  const items = [...quotes, ...quotes]
+  return <div className="ticker" aria-label="Market ticker"><div className="ticker-track">{items.length ? items.map((quote, i) => {
+    const positive = (quote.change_percent ?? 0) >= 0
+    return <span className="ticker-item" key={`${quote.symbol}-${i}`}><b>{quote.symbol}</b><strong>₹{quote.price.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</strong><em className={positive ? 'up' : 'down'}>{positive ? '▲' : '▼'} {quote.change_percent == null ? '—' : `${Math.abs(quote.change_percent).toFixed(2)}%`}</em></span>
+  }) : <span className="ticker-item"><b>Market data</b><strong>{loading ? 'Loading live quotes…' : 'Unavailable'}</strong></span>}</div></div>
 }
 
 function MarketCard({ market }: { market: Market }) {
@@ -67,7 +102,111 @@ function VoiceButton({ onClick }: { onClick: () => void }) {
   return <button className="voice-button" onClick={onClick}><Mic size={19} strokeWidth={2.4} /><span>Ask TradeFlow</span><kbd>⌘ K</kbd></button>
 }
 
-function Nav({ onMenu, menuOpen, onVoice, onPortfolio, onLearn, onHome, onAccount }: { onMenu: () => void; menuOpen: boolean; onVoice: () => void; onPortfolio: () => void; onLearn: () => void; onHome: () => void; onAccount: () => void }) {
+function AccountMenu({ isDemoLoggedIn, onVoiceProfile, onLogout, onLogin }: {
+  isDemoLoggedIn: boolean
+  onVoiceProfile: () => void
+  onLogout: () => void
+  onLogin: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    function handleClick(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('mousedown', handleClick)
+    return () => document.removeEventListener('mousedown', handleClick)
+  }, [open])
+
+  if (!isDemoLoggedIn) {
+    return (
+      <button className="account-button" onClick={onLogin}>
+        <span className="account-avatar">K</span>
+        <span className="account-label">Sign up / Login</span>
+        <ChevronDown size={15} />
+      </button>
+    )
+  }
+
+  return (
+    <div className="acct-menu-wrap" ref={ref}>
+      <button className="account-button" onClick={() => setOpen(v => !v)}>
+        <span className="account-avatar">D</span>
+        <span className="account-label">Demo account</span>
+        <ChevronDown size={15} className={open ? 'acct-chevron-open' : ''} />
+      </button>
+      {open && (
+        <div className="acct-dropdown" role="menu">
+          <div className="acct-dropdown-header">
+            <span className="account-avatar acct-avatar-lg">D</span>
+            <div>
+              <strong>Demo User</strong>
+              <small>demo@tradeflow.in</small>
+            </div>
+          </div>
+          <div className="acct-dropdown-divider" />
+          <button className="acct-dropdown-item" role="menuitem" onClick={() => { setOpen(false); onVoiceProfile() }}>
+            <AudioLines size={16} />
+            Voice profile
+          </button>
+          <div className="acct-dropdown-divider" />
+          <button className="acct-dropdown-item acct-dropdown-logout" role="menuitem" onClick={() => { setOpen(false); onLogout() }}>
+            <LogOut size={16} />
+            Log out
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function StocksMenu({ onIntraday, onIpo }: { onIntraday: () => void; onIpo: () => void }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    function handleClick(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
+    }
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('mousedown', handleClick)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleClick)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [open])
+
+  return (
+    <div className="acct-menu-wrap" ref={ref}>
+      <button className={`nav-link ${open ? 'selected' : ''}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)}>
+        <TrendingUp size={18} />Stocks<ChevronDown size={15} className={open ? 'acct-chevron-open' : ''} />
+      </button>
+      {open && (
+        <div className="acct-dropdown stocks-dropdown" role="menu">
+          <button className="acct-dropdown-item" role="menuitem" onClick={() => { setOpen(false); onIntraday() }}>
+            <LineChart size={16} />Intraday
+          </button>
+          <div className="acct-dropdown-divider" />
+          <button className="acct-dropdown-item" role="menuitem" onClick={() => { setOpen(false); onIpo() }}>
+            <CircleDollarSign size={16} />IPO
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Nav({ onMenu, menuOpen, onVoice, onPortfolio, onMarkets, onScreener, onIntraday, onIpo, onBroker, onLearn, onMutualFunds, onHome, onVoiceProfile, onLogout, onLogin, isDemoLoggedIn }: {
+  onMenu: () => void; menuOpen: boolean; onVoice: () => void; onPortfolio: () => void
+  onMarkets: () => void; onScreener: () => void; onIntraday: () => void; onIpo: () => void; onBroker: () => void; onLearn: () => void; onMutualFunds: () => void; onHome: () => void; onVoiceProfile: () => void
+  onLogout: () => void; onLogin: () => void; isDemoLoggedIn: boolean
+}) {
   return <>
     <header className="nav-wrap">
       <div className="nav-inner">
@@ -75,23 +214,25 @@ function Nav({ onMenu, menuOpen, onVoice, onPortfolio, onLearn, onHome, onAccoun
         <div className="search-box"><Search size={18} /><input aria-label="Search investments" placeholder="Search stocks, ETFs, mutual funds" /><kbd>/</kbd></div>
         <nav className="desktop-nav">
           <button className="nav-link active" onClick={onPortfolio}><Wallet size={18} />Portfolio</button>
-          <button className="nav-link"><TrendingUp size={18} />Markets</button>
-          <button className="nav-link"><Gem size={18} />Gold</button>
-          <button className="nav-link"><LineChart size={18} />Screener</button>
+          <StocksMenu onIntraday={onIntraday} onIpo={onIpo} />
+          <button className="nav-link" onClick={onScreener}><LineChart size={18} />Screener</button>
           <button className="nav-link learn-nav-link" onClick={onLearn}><GraduationCap size={18} />Learn</button>
           <button className={`nav-link more-link ${menuOpen ? 'selected' : ''}`} onClick={onMenu}><MoreHorizontal size={19} />More<ChevronDown size={15} /></button>
         </nav>
-        <div className="nav-actions"><VoiceButton onClick={onVoice} /><button className="account-button" onClick={onAccount}><span className="account-label">Login</span></button></div>
+        <div className="nav-actions">
+          <VoiceButton onClick={onVoice} />
+          <AccountMenu isDemoLoggedIn={isDemoLoggedIn} onVoiceProfile={onVoiceProfile} onLogout={onLogout} onLogin={onLogin} />
+        </div>
         <button className="mobile-menu-button" aria-label="Open menu" onClick={onMenu}><LayoutGrid size={21} /></button>
       </div>
 
     </header>
-    {menuOpen && <MoreMenu onLearn={onLearn} onPortfolio={onPortfolio} onClose={onMenu} />}
+    {menuOpen && <MoreMenu onLearn={onLearn} onPortfolio={onPortfolio} onMarkets={onMarkets} onScreener={onScreener} onBroker={onBroker} onMutualFunds={onMutualFunds} onClose={onMenu} />}
   </>
 }
 
-function MoreMenu({ onLearn, onPortfolio, onClose }: { onLearn: () => void; onPortfolio: () => void; onClose: () => void }) {
-  return <div className="more-menu"><div className="menu-heading">Explore TradeFlow <button type="button" className="menu-close-btn" onClick={onClose} aria-label="Close menu"><X size={17} /></button></div>{menuGroups.map(group => <div className="menu-group" key={group.title}><div className="menu-group-title">{group.title}</div><div className="menu-grid">{group.items.map(item => { const Icon = item.icon; return <button className="menu-tile" key={item.label} onClick={item.label === 'Learn' ? onLearn : item.label === 'Portfolio' ? () => { onClose(); onPortfolio() } : undefined}><span className={`menu-icon ${item.tone}`}><Icon size={20} /></span><span>{item.label}</span></button> })}</div></div>)}</div>
+function MoreMenu({ onLearn, onPortfolio, onMarkets, onScreener, onBroker, onMutualFunds, onClose }: { onLearn: () => void; onPortfolio: () => void; onMarkets: () => void; onScreener: () => void; onBroker: () => void; onMutualFunds: () => void; onClose: () => void }) {
+  return <div className="more-menu"><div className="menu-heading">Explore TradeFlow <button type="button" className="menu-close-btn" onClick={onClose} aria-label="Close menu"><X size={17} /></button></div>{menuGroups.map(group => <div className="menu-group" key={group.title}><div className="menu-group-title">{group.title}</div><div className="menu-grid">{group.items.map(item => { const Icon = item.icon; return <button className="menu-tile" key={item.label} onClick={item.label === 'Learn' ? onLearn : item.label === 'Stocks' ? () => { onClose(); onMarkets() } : item.label === 'Screener' ? () => { onClose(); onScreener() } : item.label === 'Broker workspace' ? () => { onClose(); onBroker() } : item.label === 'Portfolio' ? () => { onClose(); onPortfolio() } : item.label === 'Mutual funds' ? () => { onClose(); onMutualFunds() } : undefined}><span className={`menu-icon ${item.tone}`}><Icon size={20} /></span><span>{item.label}</span></button> })}</div></div>)}</div>
 }
 
 function Hero() {
@@ -106,8 +247,7 @@ function MarketOverview() {
 }
 
 function PortfolioCard({ onView }: { onView: () => void }) {
-  const [active, setActive] = useState('1M')
-  return <section className="section-pad portfolio-section"><div className="section-heading"><div><span className="section-kicker">YOUR PORTFOLIO</span><h2>A better view of your money.</h2></div><button className="text-button" onClick={onView}>View portfolio <ArrowUpRight size={16} /></button></div><div className="portfolio-grid"><div className="portfolio-main"><div className="portfolio-top"><div><span className="muted-label">Total invested value</span><strong className="portfolio-value">₹1,48,560</strong></div><div className="portfolio-return"><span>+₹14,820</span><strong>+11.08%</strong></div></div><div className="chart-meta"><span>Portfolio growth</span><div className="chart-tabs">{['1W', '1M', '1Y', 'All'].map(tab => <button className={active === tab ? 'active' : ''} onClick={() => setActive(tab)} key={tab}>{tab}</button>)}</div></div><div className="chart"><div className="chart-lines"><i /><i /><i /><i /></div><svg viewBox="0 0 600 180" preserveAspectRatio="none"><defs><linearGradient id="chartFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#1677E8" stopOpacity=".32" /><stop offset="1" stopColor="#1677E8" stopOpacity="0" /></linearGradient></defs><path d="M0 152 C30 145, 39 123, 68 131 S110 112, 138 125 S181 87, 211 110 S251 78, 280 90 S318 74, 350 85 S390 45, 422 70 S468 43, 500 55 S550 29, 600 18 V180 H0 Z" fill="url(#chartFill)" /><path d="M0 152 C30 145, 39 123, 68 131 S110 112, 138 125 S181 87, 211 110 S251 78, 280 90 S318 74, 350 85 S390 45, 422 70 S468 43, 500 55 S550 29, 600 18" fill="none" stroke="#43A2FF" strokeWidth="3" strokeLinecap="round" /></svg><span className="chart-tooltip">₹1,48,560 <small>Today, 4:00 PM</small></span></div><div className="chart-axis"><span>Nov 01</span><span>Nov 08</span><span>Nov 15</span><span>Nov 22</span></div></div><div className="holdings-card"><div className="holdings-heading"><span>Top holdings</span><button aria-label="More holdings"><MoreHorizontal size={18} /></button></div>{holdings.map(item => <div className="holding-row" key={item.symbol}><span className="holding-logo" style={{ background: item.color }}>{item.symbol.slice(0, 1)}</span><div className="holding-name"><strong>{item.name}</strong><small>{item.symbol}</small></div><div className="holding-amount"><strong>{item.amount}</strong><em className={item.positive ? 'up' : 'down'}>{item.return}</em></div></div>)}<button className="full-width-button" onClick={onView}>See all holdings <ArrowUpRight size={15} /></button></div></div></section>
+  return <section className="section-pad portfolio-section"><div className="section-heading"><div><span className="section-kicker">YOUR PORTFOLIO</span><h2>A better view of your money.</h2></div><button className="text-button" onClick={onView}>View portfolio <ArrowUpRight size={16} /></button></div><div className="portfolio-grid"><PortfolioPerformanceChart /><div className="holdings-card"><div className="holdings-heading"><span>Top holdings</span><button aria-label="More holdings"><MoreHorizontal size={18} /></button></div>{holdings.map(item => <div className="holding-row" key={item.symbol}><span className="holding-logo" style={{ background: item.color }}>{item.symbol.slice(0, 1)}</span><div className="holding-name"><strong>{item.name}</strong><small>{item.symbol}</small></div><div className="holding-amount"><strong>{item.amount}</strong><em className={item.positive ? 'up' : 'down'}>{item.return}</em></div></div>)}<button className="full-width-button" onClick={onView}>See all holdings <ArrowUpRight size={15} /></button></div></div></section>
 }
 
 function DemoLoginDialog({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void }) {
@@ -150,38 +290,192 @@ function DemoLoginDialog({ onClose, onSuccess }: { onClose: () => void; onSucces
 
 function VoiceProfilePanel() {
   const voiceProfile = loadVoiceProfile()
+
+  // ── Languages ──────────────────────────────────────────────────────────────
   const languagesSpoken = Object.entries(voiceProfile.languageCounts)
     .map(([code, count]) => ({ code: normalizeLanguageCode(code), count }))
     .filter((entry): entry is { code: string; count: number } => entry.code !== null && typeof entry.count === 'number' && entry.count > 0)
     .sort((a, b) => b.count - a.count)
   const primaryLanguage = getMostFrequentLanguage(voiceProfile)
-  const otherLanguageCount = Math.max(0, languagesSpoken.length - (primaryLanguage ? 1 : 0))
+  const secondaryLanguages = languagesSpoken.filter(l => l.code !== primaryLanguage)
   const totalVoiceInteractions = languagesSpoken.reduce((total, language) => total + language.count, 0)
 
-  return <div className="voice-profile-content">
-    <section className="voice-profile-intro">
-      <span className="voice-profile-icon"><AudioLines size={22} /></span>
-      <div><span className="section-kicker">YOUR VOICE</span><h2>Voice profile</h2><p>Languages are based on the voice interactions recorded in this browser.</p></div>
-    </section>
-    <section className="voice-profile-stats" aria-label="Voice profile summary">
-      <article className="voice-profile-stat voice-profile-primary"><span><Globe2 size={15} /> Primary language</span><strong>{primaryLanguage ? getLanguageOption(primaryLanguage).name : 'Not detected yet'}</strong><small>{primaryLanguage ? getLanguageOption(primaryLanguage).nativeName : 'Try a voice interaction to build your profile'}</small></article>
-      <article className="voice-profile-stat"><span>Other languages detected</span><strong>{otherLanguageCount}</strong><small>{otherLanguageCount === 1 ? 'additional language' : 'additional languages'}</small></article>
-      <article className="voice-profile-stat"><span>Voice interactions</span><strong>{totalVoiceInteractions}</strong><small>Recorded on this device</small></article>
-    </section>
-    <section className="portfolio-panel voice-language-panel">
-      <div className="portfolio-panel-heading"><div><h2>Languages in your voice profile</h2><p>Counts update when you use voice input.</p></div></div>
-      {languagesSpoken.length
-        ? <div className="voice-language-list">{languagesSpoken.map(language => {
-            const option = getLanguageOption(language.code)
-            return <div className="voice-language-row" key={language.code}><span><strong>{option.name}</strong><small>{option.nativeName}</small></span><span className={language.code === primaryLanguage ? 'voice-primary-badge' : ''}>{language.count} {language.count === 1 ? 'interaction' : 'interactions'}{language.code === primaryLanguage ? ' · Primary' : ''}</span></div>
-          })}</div>
-        : <p className="voice-profile-empty">No spoken languages have been recorded yet. Start a voice interaction and your profile will appear here.</p>}
-    </section>
-  </div>
+  // ── Top words ──────────────────────────────────────────────────────────────
+  const topWords = Object.entries(voiceProfile.wordCounts ?? {})
+    .sort(([, a], [, b]) => b - a)
+    .slice(0, 10)
+    .map(([word, count]) => ({ word, count }))
+  const maxWordCount = topWords[0]?.count ?? 1
+
+  // ── Most traded / queried symbols ──────────────────────────────────────────
+  const topSymbols = Object.entries(voiceProfile.symbolCounts ?? {})
+    .sort(([, a], [, b]) => b - a)
+    .slice(0, 8)
+    .map(([symbol, count]) => ({ symbol, count }))
+  const maxSymbolCount = topSymbols[0]?.count ?? 1
+
+  return (
+    <div className="voice-profile-content">
+      {/* ── Summary stats ── */}
+      <section className="voice-profile-stats" aria-label="Voice profile summary">
+        <article className="voice-profile-stat voice-profile-primary">
+          <span><Globe2 size={15} /> Primary language</span>
+          <strong>{primaryLanguage ? getLanguageOption(primaryLanguage).name : 'Not detected yet'}</strong>
+          <small>{primaryLanguage ? getLanguageOption(primaryLanguage).nativeName : 'Try a voice interaction to build your profile'}</small>
+        </article>
+        <article className="voice-profile-stat">
+          <span>Secondary languages</span>
+          <strong>{secondaryLanguages.length}</strong>
+          <small>{secondaryLanguages.length === 1 ? 'additional language' : 'additional languages'}</small>
+        </article>
+        <article className="voice-profile-stat">
+          <span>Voice interactions</span>
+          <strong>{totalVoiceInteractions}</strong>
+          <small>Recorded on this device</small>
+        </article>
+        <article className="voice-profile-stat">
+          <span><Hash size={13} /> Unique words tracked</span>
+          <strong>{Object.keys(voiceProfile.wordCounts ?? {}).length}</strong>
+          <small>Across all queries</small>
+        </article>
+        <article className="voice-profile-stat">
+          <span><BarChart2 size={13} /> Shares queried</span>
+          <strong>{Object.keys(voiceProfile.symbolCounts ?? {}).length}</strong>
+          <small>Stocks &amp; indices mentioned</small>
+        </article>
+        <article className="voice-profile-stat">
+          <span><MessageSquare size={13} /> Most spoken word</span>
+          <strong>{topWords[0]?.word ?? '—'}</strong>
+          <small>{topWords[0] ? `${topWords[0].count}× mentioned` : 'No queries yet'}</small>
+        </article>
+      </section>
+
+      {/* ── Most frequently queried shares ── */}
+      <section className="portfolio-panel voice-language-panel">
+        <div className="portfolio-panel-heading">
+          <div>
+            <h2><BarChart2 size={16} style={{ display:'inline', verticalAlign:'middle', marginRight:6 }} />Most queried shares</h2>
+            <p>Stocks and indices you have asked about most by voice or text.</p>
+          </div>
+        </div>
+        {topSymbols.length ? (
+          <div className="vp-bar-list">
+            {topSymbols.map(({ symbol, count }) => (
+              <div className="vp-bar-row" key={symbol}>
+                <span className="vp-bar-label">{symbol}</span>
+                <div className="vp-bar-track">
+                  <div className="vp-bar-fill vp-bar-blue" style={{ width: `${(count / maxSymbolCount) * 100}%` }} />
+                </div>
+                <span className="vp-bar-count">{count}×</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="voice-profile-empty">No stock symbols detected yet. Ask about shares like HDFC Bank or Reliance by voice and they will appear here.</p>
+        )}
+      </section>
+
+      {/* ── Top words ── */}
+      <section className="portfolio-panel voice-language-panel">
+        <div className="portfolio-panel-heading">
+          <div>
+            <h2><MessageSquare size={16} style={{ display:'inline', verticalAlign:'middle', marginRight:6 }} />Most used words</h2>
+            <p>Keywords from your voice and typed queries (stop words excluded).</p>
+          </div>
+        </div>
+        {topWords.length ? (
+          <div className="vp-word-cloud">
+            {topWords.map(({ word, count }) => {
+              const size = 11 + Math.round((count / maxWordCount) * 10)
+              return (
+                <span key={word} className="vp-word-chip" style={{ fontSize: size }}>
+                  {word} <small>{count}</small>
+                </span>
+              )
+            })}
+          </div>
+        ) : (
+          <p className="voice-profile-empty">No queries recorded yet. Send a message in the assistant and your top words will appear here.</p>
+        )}
+      </section>
+
+      {/* ── Languages breakdown ── */}
+      <section className="portfolio-panel voice-language-panel">
+        <div className="portfolio-panel-heading">
+          <div><h2>Languages in your voice profile</h2><p>Counts update when you use voice input.</p></div>
+        </div>
+        {languagesSpoken.length ? (
+          <div className="voice-language-list">
+            {languagesSpoken.map(language => {
+              const option = getLanguageOption(language.code)
+              const isPrimary = language.code === primaryLanguage
+              return (
+                <div className="voice-language-row" key={language.code}>
+                  <span>
+                    <strong>{option.name}</strong>
+                    <small>{option.nativeName}</small>
+                  </span>
+                  <span className={isPrimary ? 'voice-primary-badge' : ''}>
+                    {language.count} {language.count === 1 ? 'interaction' : 'interactions'}
+                    {isPrimary ? ' · Primary' : ''}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        ) : (
+          <p className="voice-profile-empty">No spoken languages have been recorded yet. Start a voice interaction and your profile will appear here.</p>
+        )}
+      </section>
+
+      {/* ── Secondary languages ── */}
+      {secondaryLanguages.length > 0 && (
+        <section className="portfolio-panel voice-language-panel">
+          <div className="portfolio-panel-heading">
+            <div>
+              <h2>Secondary languages</h2>
+              <p>Other languages you have used in voice interactions.</p>
+            </div>
+          </div>
+          <div className="vp-bar-list">
+            {secondaryLanguages.map(({ code, count }) => {
+              const option = getLanguageOption(code)
+              return (
+                <div className="vp-bar-row" key={code}>
+                  <span className="vp-bar-label">{option.name} <small style={{ color: '#97a3b0' }}>{option.nativeName}</small></span>
+                  <div className="vp-bar-track">
+                    <div className="vp-bar-fill vp-bar-purple" style={{ width: `${(count / (languagesSpoken[0]?.count ?? 1)) * 100}%` }} />
+                  </div>
+                  <span className="vp-bar-count">{count}×</span>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
+    </div>
+  )
 }
 
-function VoicePanel({ onClose, initialPrompt }: { onClose: () => void; initialPrompt?: string }) {
-  return <VoiceAssistant onClose={onClose} initialPrompt={initialPrompt} />
+function VoiceProfilePage({ onBack }: { onBack: () => void }) {
+  return (
+    <div className="vpp-page">
+      <div className="vpp-header">
+        <button className="pf-back" onClick={onBack}><ArrowLeft size={16} /> Back</button>
+        <div>
+          <div className="pf-breadcrumb">Voice Profile</div>
+          <div className="pf-last-updated">Built from your interactions on this device</div>
+        </div>
+      </div>
+      <div className="vpp-body">
+        <VoiceProfilePanel />
+      </div>
+    </div>
+  )
+}
+
+function VoicePanel({ onClose, initialPrompt, onNavigate, onPortfolioUpdate }: { onClose: () => void; initialPrompt?: string; onNavigate?: (routeTarget: string) => void; onPortfolioUpdate?: () => void }) {
+  return <VoiceAssistant onClose={onClose} initialPrompt={initialPrompt} onNavigate={onNavigate} onPortfolioUpdate={onPortfolioUpdate} />
 }
 
 function App() {
@@ -189,34 +483,86 @@ function App() {
   const [voiceOpen, setVoiceOpen] = useState(false)
   const [voicePrompt, setVoicePrompt] = useState('')
   const [portfolioOpen, setPortfolioOpen] = useState(false)
+  const [voiceProfileOpen, setVoiceProfileOpen] = useState(false)
   const [loginOpen, setLoginOpen] = useState(false)
   const [isDemoLoggedIn, setIsDemoLoggedIn] = useState(() => localStorage.getItem(DEMO_SESSION_KEY) === 'active')
   const [learnOpen, setLearnOpen] = useState(false)
+  const [mutualFundsOpen, setMutualFundsOpen] = useState(false)
+  const [ipoOpen, setIpoOpen] = useState(false)
+  const [marketMode, setMarketMode] = useState<'stocks' | 'screener' | 'intraday' | null>(null)
+  const [brokerOpen, setBrokerOpen] = useState(false)
+  const [selectedFundSlug, setSelectedFundSlug] = useState<string | null>(null)
   const [activeNav, setActiveNav] = useState('Home')
 
-  const showPortfolio = () => { setActiveNav('Portfolio'); setPortfolioOpen(true); setLearnOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const showPortfolio = () => { setActiveNav('Portfolio'); setPortfolioOpen(true); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setIpoOpen(false); setMarketMode(null); setBrokerOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   const openPortfolio = () => {
     if (!isDemoLoggedIn) { setLoginOpen(true); return }
     showPortfolio()
   }
-  const openLearn = () => { setActiveNav('Learn'); setLearnOpen(true); setPortfolioOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const openHome = () => { setActiveNav('Home'); setPortfolioOpen(false); setLearnOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openBroker = () => { setActiveNav('Broker'); setBrokerOpen(true); setIpoOpen(false); setMarketMode(null); setPortfolioOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openMarket = (mode: 'stocks' | 'screener') => { setActiveNav(mode === 'screener' ? 'Screener' : 'Markets'); setMarketMode(mode); setIpoOpen(false); setBrokerOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openIntraday = () => { setActiveNav('Stocks'); setMarketMode('intraday'); setIpoOpen(false); setBrokerOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openLearn = () => { setActiveNav('Learn'); setLearnOpen(true); setPortfolioOpen(false); setVoiceProfileOpen(false); setMutualFundsOpen(false); setIpoOpen(false); setMarketMode(null); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openMutualFunds = (slug: string | null = null) => { setActiveNav('Markets'); setMutualFundsOpen(true); setSelectedFundSlug(slug); setLearnOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setIpoOpen(false); setMarketMode(null); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openIpo = () => { setActiveNav('Stocks'); setIpoOpen(true); setMutualFundsOpen(false); setSelectedFundSlug(null); setLearnOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setMarketMode(null); setBrokerOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openHome = () => { setActiveNav('Home'); setPortfolioOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setIpoOpen(false); setMarketMode(null); setBrokerOpen(false); setSelectedFundSlug(null); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openVoiceProfile = () => { setActiveNav('Home'); setVoiceProfileOpen(true); setPortfolioOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setIpoOpen(false); setSelectedFundSlug(null); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   const handleAskVoice = (prompt = '') => { setVoicePrompt(prompt); setVoiceOpen(true) }
+  const handleAiNavigate = (routeTarget: string) => {
+    if (routeTarget.startsWith('/mutual-funds/')) {
+      const slug = routeTarget.replace('/mutual-funds/', '').trim()
+      openMutualFunds(slug || null)
+      return
+    }
+    if (routeTarget === '/mutual-funds') { openMutualFunds(null); return }
+    if (routeTarget === '/markets') { openMarket('stocks'); return }
+    if (routeTarget === '/screener') { openMarket('screener'); return }
+    if (routeTarget === '/broker') { openBroker(); return }
+    if (routeTarget === '/portfolio') { showPortfolio(); return }
+    if (routeTarget === '/learn') { openLearn(); return }
+    if (routeTarget === '/voice-profile') { openVoiceProfile(); return }
+    if (routeTarget === '/home' || routeTarget === '/') { openHome() }
+  }
+  // Called by VoiceAssistant when AI mutates the demo portfolio
+  const handlePortfolioVoiceUpdate = () => {
+    // Dispatch a custom event so PortfolioPage can re-fetch the voice summary
+    window.dispatchEvent(new CustomEvent('portfolio:voice-updated'))
+  }
   const handleDemoLogin = () => {
     localStorage.setItem(DEMO_SESSION_KEY, 'active')
     setIsDemoLoggedIn(true)
     setLoginOpen(false)
+    setContinueToPortfolio(false)
     showPortfolio()
+  }
+  const handleLogout = () => {
+    localStorage.removeItem(DEMO_SESSION_KEY)
+    setIsDemoLoggedIn(false)
+    openHome()
   }
 
   return <div className="app-shell">
     <MarketTicker />
-    <Nav menuOpen={menuOpen} onMenu={() => setMenuOpen(value => !value)} onVoice={() => handleAskVoice()} onPortfolio={openPortfolio} onLearn={openLearn} onHome={openHome} onAccount={() => setLoginOpen(true)} />
+    <Nav menuOpen={menuOpen} onMenu={() => setMenuOpen(value => !value)} onVoice={() => handleAskVoice()} onPortfolio={openPortfolio} onMarkets={() => openMarket('stocks')} onScreener={() => openMarket('screener')} onIntraday={openIntraday} onIpo={openIpo} onBroker={openBroker} onLearn={openLearn} onMutualFunds={() => openMutualFunds(null)} onHome={openHome} isDemoLoggedIn={isDemoLoggedIn} onVoiceProfile={openVoiceProfile} onLogout={handleLogout} onLogin={() => setLoginOpen(true)} />
     <main>
       {learnOpen
         ? <LearnPage onAskVoice={handleAskVoice} onBackHome={openHome} />
+        : mutualFundsOpen
+        ? <MutualFundsPage selectedSlug={selectedFundSlug} onSelectFund={setSelectedFundSlug} onBackHome={openHome} onAskVoice={handleAskVoice} />
+        : ipoOpen
+        ? <IpoPage onBack={() => openMarket('stocks')} />
+        : marketMode === 'screener'
+        ? <StockScreenerPage onBack={openHome} />
+        : marketMode === 'intraday'
+        ? <IntradayStocksPage />
+        : marketMode
+        ? <MarketPage mode={marketMode} onBackHome={openHome} />
+        : brokerOpen
+        ? <BrokerWorkspace onBackHome={openHome} />
+        : voiceProfileOpen
+        ? <VoiceProfilePage onBack={openHome} />
         : portfolioOpen
-        ? <PortfolioPage onBack={openHome} voiceProfileSlot={<VoiceProfilePanel />} />
+        ? <PortfolioPage onBack={openHome} />
         : <>
             <Hero />
             <div className="welcome-strip">
@@ -243,7 +589,7 @@ function App() {
       {(['Home', 'Markets', 'Portfolio', 'Learn', 'Alerts'] as const).map((item, index) =>
         <button
           className={activeNav === item ? 'active' : ''}
-          onClick={() => item === 'Portfolio' ? openPortfolio() : item === 'Home' ? openHome() : item === 'Learn' ? openLearn() : setActiveNav(item)}
+          onClick={() => item === 'Portfolio' ? openPortfolio() : item === 'Home' ? openHome() : item === 'Markets' ? openMarket('stocks') : item === 'Learn' ? openLearn() : setActiveNav(item)}
           key={item}
         >
           {index === 0 ? <Command size={20} /> : index === 1 ? <TrendingUp size={20} /> : index === 2 ? <Wallet size={20} /> : index === 3 ? <GraduationCap size={20} /> : <Bell size={20} />}
@@ -251,8 +597,8 @@ function App() {
         </button>
       )}
     </div>
-    {voiceOpen && <VoicePanel onClose={() => setVoiceOpen(false)} initialPrompt={voicePrompt} />}
-    {loginOpen && <DemoLoginDialog onClose={() => setLoginOpen(false)} onSuccess={handleDemoLogin} />}
+    {voiceOpen && <VoicePanel onClose={() => setVoiceOpen(false)} initialPrompt={voicePrompt} onNavigate={handleAiNavigate} onPortfolioUpdate={handlePortfolioVoiceUpdate} />}
+    {loginOpen && <DemoLoginDialog onClose={() => { setLoginOpen(false); setContinueToPortfolio(false) }} onSuccess={handleDemoLogin} />}
   </div>
 }
 

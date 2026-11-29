@@ -1,6 +1,6 @@
 import json
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 from app.core.db import get_db
 from app.core.models import User, Order, Approval, Notification
@@ -8,8 +8,23 @@ from app.auth.deps import require_broker, require_broker_csrf
 from app.audit.service import record_audit_event
 from app.orders.service import execute_simulated_fill
 from app.broker.schemas import BrokerClientResponse, BrokerRequestResponse, BrokerDecisionRequest
+from app.auth.schemas import LoginRequest, UserResponse
+from app.core.security import verify_password
+from app.auth.router import _issue_session
 
 router = APIRouter(prefix="/api/broker", tags=["broker"])
+
+
+@router.post("/auth/login", response_model=UserResponse)
+def broker_login(payload: LoginRequest, response: Response, db: Session = Depends(get_db)):
+    """Dedicated broker login; retail credentials cannot enter this workspace."""
+    user = db.query(User).filter(User.email == payload.email.lower()).first()
+    if not user or user.role != "BROKER" or not verify_password(payload.password, user.password_hash):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid broker credentials")
+    csrf_token = _issue_session(response, db, user)
+    record_audit_event(db, user.id, "BROKER_LOGIN", user.id)
+    db.commit()
+    return UserResponse(id=user.id, name=user.name, email=user.email, role=user.role, broker_id=user.broker_id, preferred_language=user.preferred_language, csrf_token=csrf_token)
 
 
 def _get_broker_client_ids(db: Session, broker_id: str) -> dict[str, User]:

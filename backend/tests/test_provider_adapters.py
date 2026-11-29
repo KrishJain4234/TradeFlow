@@ -31,14 +31,14 @@ class ProviderAdapterTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 providers.wispr_transcribe("d2VibQ==","en",{})
 
-    def test_pollinations_translation_uses_private_key_and_selected_target(self):
+    def test_sarvam_translation_uses_private_key_and_selected_target(self):
         response = MagicMock()
-        response.json.return_value = {"choices": [{"message": {"content": "Why is Reliance falling today?"}}]}
-        with patch.dict(os.environ, {"POLLINATIONS_API_KEY": "server-only"}), patch("app.providers.httpx.post", return_value=response) as post:
+        response.json.return_value = {"translated_text": "Why is Reliance falling today?", "source_language_code": "hi-IN"}
+        with patch.dict(os.environ, {"SARVAM_API_KEY": "server-only"}), patch("app.providers.httpx.post", return_value=response) as post:
             translated = providers.translate_text("Reliance kyun gir raha hai?", target="en", source="auto")
         self.assertEqual(translated["text"], "Why is Reliance falling today?")
-        self.assertEqual(post.call_args.kwargs["headers"]["Authorization"], "Bearer server-only")
-        self.assertTrue(post.call_args.args[0].endswith("/chat/completions"))
+        self.assertEqual(post.call_args.kwargs["headers"]["api-subscription-key"], "server-only")
+        self.assertEqual(post.call_args.kwargs["json"]["target_language_code"], "en-IN")
 
     def test_pollinations_agent_runs_with_key_and_tools(self):
         response = MagicMock()
@@ -89,6 +89,83 @@ class ProviderAdapterTests(unittest.TestCase):
         result=agent._run_tool("prepare_order",{"symbol":"INFY","side":"BUY","quantity":3},{})
         self.assertTrue(result["requires_approval"])
         self.assertFalse(result["submitted"])
+
+    def test_indian_market_news_parses_rss_and_deduplicates(self):
+        sample_xml = """<?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0"><channel><title>Google News</title>
+          <item>
+            <title>Nifty 50 hits fresh high on IT rally - Economic Times</title>
+            <link>https://example.com/nifty-high</link>
+            <pubDate>Sat, 28 Nov 2026 09:00:00 GMT</pubDate>
+            <source url="https://economictimes.indiatimes.com">Economic Times</source>
+          </item>
+          <item>
+            <title>Nifty 50 hits fresh high on IT rally - Economic Times</title>
+            <link>https://example.com/nifty-high</link>
+            <pubDate>Sat, 28 Nov 2026 09:00:00 GMT</pubDate>
+            <source url="https://economictimes.indiatimes.com">Economic Times</source>
+          </item>
+        </channel></rss>"""
+        rss_resp = MagicMock()
+        rss_resp.text = sample_xml
+        with patch("app.providers.httpx.get", return_value=rss_resp) as get_mock:
+            result = providers.indian_market_news("Nifty 50", limit=5)
+        self.assertTrue(result["available"])
+        self.assertEqual(len(result["articles"]), 1)
+        self.assertEqual(result["articles"][0]["title"], "Nifty 50 hits fresh high on IT rally")
+        self.assertEqual(result["articles"][0]["publisher"], "Economic Times")
+        self.assertIn("news.google.com/rss/search", get_mock.call_args_list[0].args[0])
+
+    def test_agent_search_indian_market_news_tool_returns_sources(self):
+        mock_news = {
+            "available": True,
+            "query": "RBI policy",
+            "articles": [{"title": "RBI holds repo rate steady", "publisher": "LiveMint", "url": "https://example.com/rbi", "published_at": "Sat, 28 Nov 2026 08:00:00 GMT"}],
+        }
+        with patch("app.providers.indian_market_news", return_value=mock_news):
+            result = agent._run_tool("search_indian_market_news", {"query": "RBI policy"}, {})
+        self.assertTrue(result["available"])
+        self.assertEqual(result["sources"][0]["label"], "LiveMint")
+        self.assertEqual(result["sources"][0]["url"], "https://example.com/rbi")
+
+    def test_market_news_falls_back_to_indian_rss_when_yfinance_fails(self):
+        mock_rss = {
+            "available": True,
+            "articles": [{"title": "Reliance expands retail footprint", "publisher": "Moneycontrol", "url": "https://example.com/ril", "published_at": "Sat, 28 Nov 2026 07:00:00 GMT"}],
+        }
+        with patch("app.providers._yahoo_ticker", side_effect=RuntimeError("offline")), patch("app.providers.indian_market_news", return_value=mock_rss):
+            result = providers.market_news("RELIANCE", limit=3)
+        self.assertTrue(result["available"])
+        self.assertEqual(result["articles"][0]["publisher"], "Moneycontrol")
+        self.assertIn("Indian financial RSS", result["data_label"])
+
+    def test_agent_navigate_to_page_tool_resolves_hdfc_flexi_cap(self):
+        result = agent._run_tool("navigate_to_page", {"page": "mutual_fund_detail", "fund_name": "HDFC flexi cap mutual fund"}, {})
+        self.assertTrue(result["navigated"])
+        self.assertEqual(result["ui_action"], "NAVIGATE")
+        self.assertEqual(result["route_target"], "/mutual-funds/hdfc-flexi-cap")
+
+    def test_merged_whisper_model_dir_is_detected(self):
+        resolved = providers._resolve_merged_model_dir()
+        self.assertIsNotNone(resolved)
+        self.assertEqual(resolved.name, "merged")
+
+    def test_transcribe_audio_uses_local_whisper_primary_and_sarvam_fallback(self):
+        wav = base64.b64encode(b"RIFF" + b"\0" * 24).decode()
+        with patch("app.providers.local_whisper_transcribe", return_value={"text": "Buy HDFC", "language": "en", "provider": "local-whisper-merged"}) as local_mock, patch("app.providers.sarvam_transcribe") as sarvam_mock:
+            primary = providers.transcribe_audio(wav, "en", {})
+        self.assertEqual(primary["provider"], "local-whisper-merged")
+        self.assertEqual(primary["text"], "Buy HDFC")
+        local_mock.assert_called_once()
+        sarvam_mock.assert_not_called()
+
+        sarvam_resp = MagicMock()
+        sarvam_resp.json.return_value = {"transcript": "HDFC flexi cap dikhao", "language_code": "hi-IN"}
+        with patch("app.providers.local_whisper_transcribe", side_effect=RuntimeError("model unavailable")), patch.dict(os.environ, {"SARVAM_API_KEY": "server-only"}), patch("app.providers.httpx.post", return_value=sarvam_resp) as post_mock:
+            fallback = providers.transcribe_audio(wav, "hi", {})
+        self.assertEqual(fallback["provider"], "sarvam")
+        self.assertEqual(fallback["text"], "HDFC flexi cap dikhao")
+        self.assertEqual(post_mock.call_args.kwargs["headers"]["api-subscription-key"], "server-only")
 
 
 if __name__ == "__main__":

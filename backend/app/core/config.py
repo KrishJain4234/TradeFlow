@@ -14,8 +14,10 @@ class Settings(BaseSettings):
     RULE_EVAL_INTERVAL_SECONDS: int = 30
 
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"
-    ENABLE_YFINANCE: bool = False
-    ENABLE_POLLINATIONS: bool = True
+    ENABLE_YFINANCE: bool = True
+    MARKET_DATA_PROVIDER: str = "yfinance"
+    UPSTOX_ACCESS_TOKEN: str = ""
+    UPSTOX_API_BASE_URL: str = "https://api.upstox.com/v2"
 
     ANTHROPIC_API_KEY: str = ""
     POLLINATIONS_API_KEY: str = ""

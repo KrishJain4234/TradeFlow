@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowDownRight, ArrowLeft, ArrowUpRight, Bell, ChevronDown, ChevronRight,
+  ArrowDownRight, ArrowLeft, ArrowUpRight, Bell,
   Download, RefreshCw, Search, StickyNote, TrendingUp, X
 } from 'lucide-react'
 import {
@@ -10,6 +10,7 @@ import {
 } from './portfolioData'
 import './portfolio.css'
 
+const API = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 const RANGES = ['1D', '1W', '1M', '6M', '1Y', 'All']
 
 // Deterministic realistic market-style normalized series (0..1 range, ending near current value)
@@ -33,11 +34,11 @@ function generateMarketSeries(seed: number, count: number, startLevel: number, e
 
 const RANGE_SERIES: Record<string, { pts: number[]; labels: string[] }> = {
   '1D': {
-    pts: generateMarketSeries(1, 72, 3.84, 3.92, 0.045),
+    pts: generateMarketSeries(1, 72, 3.92, 3.82, 0.025),
     labels: ['9:15', '10:00', '10:45', '11:30', '12:15', '1:00', '1:45', '2:30', '3:15', '4:00'],
   },
   '1W': {
-    pts: generateMarketSeries(2, 78, 3.74, 3.92, 0.08),
+    pts: generateMarketSeries(2, 78, 3.92, 3.72, 0.05),
     labels: ['Mon', 'Mon PM', 'Tue', 'Tue PM', 'Wed', 'Wed PM', 'Thu', 'Thu PM', 'Fri', 'Now'],
   },
   '1M': {
@@ -111,7 +112,7 @@ function SectorDonut({ sectors }: { sectors: { name: string; pct: number; color:
         offset += dash
         return el
       })}
-      <circle cx={cx} cy={cy} r={44} fill="#1b2a39" />
+      <circle cx={cx} cy={cy} r={44} fill="#ffffff" />
     </svg>
   )
 }
@@ -143,15 +144,135 @@ function NoteModal({ position, onClose }: { position: Position; onClose: () => v
   )
 }
 
-export default function PortfolioPage({ onBack, voiceProfileSlot }: { onBack: () => void; voiceProfileSlot?: ReactNode }) {
-  const [positions, setPositions] = useState<Position[]>(loadPositions)
-  const [activeTab, setActiveTab] = useState<'overview' | 'voice-profile'>('overview')
+export function PortfolioPerformanceChart({ totalVal }: { totalVal?: number }) {
   const [range, setRange] = useState('1Y')
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
+  const tv = useMemo(() => totalVal ?? totalValue(loadPositions()), [totalVal])
+
+  const series = RANGE_SERIES[range]
+  const chartColor = range === '1D' || range === '1W' ? '#ef4444' : '#19d49e'
+  const scale = tv / 392000
+  const scaledPts = series.pts.map(v => v * scale)
+  const { d, coords, ticks } = buildSmoothMarketPath(scaledPts, 760, 220)
+  const activePt = hoverIdx !== null ? coords[hoverIdx] : null
+  const activeVal = hoverIdx !== null ? scaledPts[hoverIdx] : null
+
+  return (
+    <div className="pf-chart-card">
+      <div className="pf-chart-header">
+        <div>
+          <div className="pf-label">Portfolio Performance</div>
+          <div className="pf-chart-value">
+            {activeVal !== null ? `₹${activeVal.toFixed(2)}L` : fmt(tv)}
+          </div>
+        </div>
+      </div>
+      <div className="pf-chart-area pf-chart-area-right">
+        <svg
+          viewBox="0 0 760 220"
+          preserveAspectRatio="none"
+          className="pf-chart-svg"
+          onMouseMove={e => {
+            const rect = e.currentTarget.getBoundingClientRect()
+            const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
+            setHoverIdx(Math.round(ratio * (scaledPts.length - 1)))
+          }}
+          onMouseLeave={() => setHoverIdx(null)}
+        >
+          <defs>
+            <linearGradient id="pfGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor={chartColor} stopOpacity=".10" />
+              <stop offset="1" stopColor={chartColor} stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          {[0, 1, 2, 3, 4, 5].map(i => {
+            const y = 14 + (i / 5) * (220 - 28)
+            return <line key={i} x1="0" y1={y} x2="760" y2={y} stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
+          })}
+          <path d={`${d} L760 220 L0 220 Z`} fill="url(#pfGrad)" />
+          <path d={d} fill="none" stroke={chartColor} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+          {activePt && (
+            <>
+              <line x1={activePt.x} y1="0" x2={activePt.x} y2="220" stroke="rgba(255,255,255,0.22)" strokeDasharray="3 3" strokeWidth="1" />
+              <circle cx={activePt.x} cy={activePt.y} r="3.5" fill="#000" stroke="none" />
+            </>
+          )}
+        </svg>
+        <div className="pf-chart-guides pf-chart-guides-right">
+          {ticks.map((t, i) => <span key={i}>{t}</span>)}
+        </div>
+      </div>
+      <div className="pf-chart-axis pf-chart-axis-full">
+        {series.labels.map(l => <span key={l}>{l}</span>)}
+      </div>
+      <div className="pf-chart-footer-tabs">
+        <div className="pf-range-tabs pf-range-pills">
+          {RANGES.map(r => (
+            <button key={r} className={range === r ? 'active' : ''} onClick={() => setRange(r)}>{r}</button>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default function PortfolioPage({ onBack }: { onBack: () => void }) {
+  const [positions, setPositions] = useState<Position[]>(loadPositions)
   const [search, setSearch] = useState('')
+  const [sectorFilter, setSectorFilter] = useState('All sectors')
   const [noteTarget, setNoteTarget] = useState<Position | null>(null)
-  const [expandedSectors, setExpandedSectors] = useState<Set<string>>(() => new Set(Object.keys(SECTOR_COLORS)))
-  const [sortBy, setSortBy] = useState<'value' | 'return' | 'name'>('value')
+  const [sortBy, setSortBy] = useState<'value' | 'return' | 'name'>('name')
+  const [voiceUpdateBanner, setVoiceUpdateBanner] = useState(false)
+
+  // Sync portfolio from backend voice store on mount and on voice-driven mutations
+  async function syncFromBackend(showBanner = false) {
+    try {
+      const res = await fetch(`${API}/api/portfolio/voice/summary`)
+      if (!res.ok) return
+      const data = await res.json() as {
+        holdings?: Array<{
+          symbol: string
+          name: string
+          sector: string
+          units: number
+          avg_price: number
+          market_price: number
+        }>
+      }
+      if (!data.holdings) return
+      const localDefaults = loadPositions()
+      const bySymbol = new Map(localDefaults.map(p => [p.symbol, p]))
+      const synced: Position[] = data.holdings.map(h => {
+        const base = bySymbol.get(h.symbol)
+        return {
+          id: h.symbol,
+          name: h.name || base?.name || h.symbol,
+          symbol: h.symbol,
+          domain: base?.domain || `${h.symbol.toLowerCase()}.com`,
+          sector: (h.sector as Sector) || base?.sector || 'Information Technology',
+          units: h.units,
+          avgPrice: h.avg_price,
+          marketPrice: h.market_price,
+          color: base?.color || '#6aa9ff',
+          notes: base?.notes || '',
+        }
+      })
+      setPositions(synced)
+      if (showBanner) {
+        setVoiceUpdateBanner(true)
+        window.setTimeout(() => setVoiceUpdateBanner(false), 4000)
+      }
+    } catch {
+      // Keep local demo positions if backend is unavailable
+    }
+  }
+
+  useEffect(() => {
+    void syncFromBackend(false)
+    const handler = () => { void syncFromBackend(true) }
+    window.addEventListener('portfolio:voice-updated', handler)
+    return () => window.removeEventListener('portfolio:voice-updated', handler)
+  }, [])
 
   const tv = totalValue(positions)
   const ti = totalInvested(positions)
@@ -162,7 +283,7 @@ export default function PortfolioPage({ onBack, voiceProfileSlot }: { onBack: ()
   const sectorData = useMemo(() => {
     const map: Record<string, { value: number; invested: number; count: number; color: string }> = {}
     positions.forEach(p => {
-      if (!map[p.sector]) map[p.sector] = { value: 0, invested: 0, count: 0, color: SECTOR_COLORS[p.sector] }
+      if (!map[p.sector]) map[p.sector] = { value: 0, invested: 0, count: 0, color: SECTOR_COLORS[p.sector] ?? '#8b949e' }
       map[p.sector].value += positionValue(p)
       map[p.sector].invested += positionInvested(p)
       map[p.sector].count += 1
@@ -175,34 +296,20 @@ export default function PortfolioPage({ onBack, voiceProfileSlot }: { onBack: ()
   const filteredPositions = useMemo(() => {
     const q = search.toLowerCase()
     return positions
+      .filter(p => sectorFilter === 'All sectors' || p.sector === sectorFilter)
       .filter(p => !q || p.name.toLowerCase().includes(q) || p.symbol.toLowerCase().includes(q) || p.sector.toLowerCase().includes(q))
       .sort((a, b) => {
         if (sortBy === 'value') return positionValue(b) - positionValue(a)
         if (sortBy === 'return') return positionReturnPct(b) - positionReturnPct(a)
         return a.name.localeCompare(b.name)
       })
-  }, [positions, search, sortBy])
-
-  const positionsBySector = useMemo(() => {
-    const map: Record<string, Position[]> = {}
-    filteredPositions.forEach(p => {
-      if (!map[p.sector]) map[p.sector] = []
-      map[p.sector].push(p)
-    })
-    return map
-  }, [filteredPositions])
+  }, [positions, search, sectorFilter, sortBy])
 
   function handleNoteClose() {
-    setPositions(loadPositions())
+    const updatedNotes = loadPositions()
+    const noteMap = new Map(updatedNotes.map(p => [p.id, p.notes]))
+    setPositions(prev => prev.map(p => ({ ...p, notes: noteMap.get(p.id) ?? p.notes })))
     setNoteTarget(null)
-  }
-
-  function toggleSector(name: string) {
-    setExpandedSectors(prev => {
-      const next = new Set(prev)
-      next.has(name) ? next.delete(name) : next.add(name)
-      return next
-    })
   }
 
   return (
@@ -219,21 +326,16 @@ export default function PortfolioPage({ onBack, voiceProfileSlot }: { onBack: ()
           </div>
         </div>
         <div className="pf-header-actions">
-          {voiceProfileSlot && (
-            <div className="pf-range-tabs" role="tablist" aria-label="Portfolio sections">
-              <button type="button" role="tab" aria-selected={activeTab === 'overview'} className={activeTab === 'overview' ? 'active' : ''} onClick={() => setActiveTab('overview')}>Overview</button>
-              <button type="button" role="tab" aria-selected={activeTab === 'voice-profile'} className={activeTab === 'voice-profile' ? 'active' : ''} onClick={() => setActiveTab('voice-profile')}>Voice profile</button>
-            </div>
-          )}
-          <button className="pf-btn-ghost" onClick={() => setPositions(loadPositions())}><RefreshCw size={15} /> Refresh</button>
+          <button className="pf-btn-ghost" onClick={() => void syncFromBackend(false)}><RefreshCw size={15} /> Refresh</button>
           <button className="pf-btn-primary" onClick={() => exportCSV(positions)}><Download size={15} /> Export CSV</button>
         </div>
       </div>
 
-      {activeTab === 'voice-profile' && voiceProfileSlot ? (
-        <div style={{ padding: '24px 36px' }}>{voiceProfileSlot}</div>
-      ) : (
-        <>
+      {voiceUpdateBanner && (
+        <div className="pf-voice-banner" style={{ marginBottom: 14, padding: '10px 14px', borderRadius: 10, background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.35)', color: '#34d399', fontSize: 13, fontWeight: 500 }}>
+          Portfolio updated via TradeFlow Voice Assistant (demo session).
+        </div>
+      )}
 
       {/* ── SUMMARY CARDS ── */}
       <div className="pf-summary-grid">
@@ -274,71 +376,7 @@ export default function PortfolioPage({ onBack, voiceProfileSlot }: { onBack: ()
 
       {/* ── CHART + SECTOR DONUT ── */}
       <div className="pf-chart-row">
-        {(() => {
-          const series = RANGE_SERIES[range]
-          const scale = tv / 392000
-          const scaledPts = series.pts.map(v => v * scale)
-          const { d, coords, ticks } = buildSmoothMarketPath(scaledPts, 760, 220)
-          const activePt = hoverIdx !== null ? coords[hoverIdx] : null
-          const activeVal = hoverIdx !== null ? scaledPts[hoverIdx] : null
-          return (
-            <div className="pf-chart-card">
-              <div className="pf-chart-header">
-                <div>
-                  <div className="pf-label">Portfolio Performance</div>
-                  <div className="pf-chart-value">
-                    {activeVal !== null ? `₹${activeVal.toFixed(2)}L` : fmt(tv)}
-                  </div>
-                </div>
-              </div>
-              <div className="pf-chart-area pf-chart-area-right">
-                <svg
-                  viewBox="0 0 760 220"
-                  preserveAspectRatio="none"
-                  className="pf-chart-svg"
-                  onMouseMove={e => {
-                    const rect = e.currentTarget.getBoundingClientRect()
-                    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
-                    setHoverIdx(Math.round(ratio * (scaledPts.length - 1)))
-                  }}
-                  onMouseLeave={() => setHoverIdx(null)}
-                >
-                  <defs>
-                    <linearGradient id="pfGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0" stopColor="#19d49e" stopOpacity=".10" />
-                      <stop offset="1" stopColor="#19d49e" stopOpacity="0" />
-                    </linearGradient>
-                  </defs>
-                  {[0, 1, 2, 3, 4, 5].map(i => {
-                    const y = 14 + (i / 5) * (220 - 28)
-                    return <line key={i} x1="0" y1={y} x2="760" y2={y} stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
-                  })}
-                  <path d={`${d} L760 220 L0 220 Z`} fill="url(#pfGrad)" />
-                  <path d={d} fill="none" stroke="#19d49e" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-                  {activePt && (
-                    <>
-                      <line x1={activePt.x} y1="0" x2={activePt.x} y2="220" stroke="rgba(255,255,255,0.22)" strokeDasharray="3 3" strokeWidth="1" />
-                      <circle cx={activePt.x} cy={activePt.y} r="4.5" fill="#19d49e" stroke="#111a24" strokeWidth="2" />
-                    </>
-                  )}
-                </svg>
-                <div className="pf-chart-guides pf-chart-guides-right">
-                  {ticks.map((t, i) => <span key={i}>{t}</span>)}
-                </div>
-              </div>
-              <div className="pf-chart-axis pf-chart-axis-full">
-                {series.labels.map(l => <span key={l}>{l}</span>)}
-              </div>
-              <div className="pf-chart-footer-tabs">
-                <div className="pf-range-tabs pf-range-pills">
-                  {RANGES.map(r => (
-                    <button key={r} className={range === r ? 'active' : ''} onClick={() => setRange(r)}>{r}</button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )
-        })()}
+        <PortfolioPerformanceChart totalVal={tv} />
 
         <div className="pf-donut-card">
           <div className="pf-label" style={{ marginBottom: 16 }}>Sector Diversification</div>
@@ -390,8 +428,15 @@ export default function PortfolioPage({ onBack, voiceProfileSlot }: { onBack: ()
 
       {/* ── HOLDINGS TABLE ── */}
       <div className="pf-section-heading">
-        <Bell size={17} /> Holdings by Sector
+        <Bell size={17} /> Holdings
         <div className="pf-holdings-toolbar">
+          <label className="pf-sector-filter-label">
+            <span>Sector</span>
+            <select aria-label="Filter holdings by sector" value={sectorFilter} onChange={e => setSectorFilter(e.target.value)}>
+              <option>All sectors</option>
+              {sectorData.slice().sort((a, b) => a.name.localeCompare(b.name)).map(({ name }) => <option key={name} value={name}>{name}</option>)}
+            </select>
+          </label>
           <div className="pf-search-box">
             <Search size={14} />
             <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search holdings…" />
@@ -408,86 +453,72 @@ export default function PortfolioPage({ onBack, voiceProfileSlot }: { onBack: ()
         </div>
       </div>
 
-      {Object.entries(positionsBySector).map(([sector, sectorPositions]) => (
-        <div key={sector} className="pf-sector-group">
-          <button className="pf-sector-group-header" onClick={() => toggleSector(sector)}>
-            <span className="pf-sector-dot" style={{ background: SECTOR_COLORS[sector as Sector] }} />
-            <strong>{sector}</strong>
-            <span className="pf-label">({sectorPositions.length} holdings)</span>
-            <span className="pf-label" style={{ marginLeft: 'auto' }}>
-              {fmt(sectorPositions.reduce((s, p) => s + positionValue(p), 0))}
-            </span>
-            {expandedSectors.has(sector)
-              ? <ChevronDown size={16} />
-              : <ChevronRight size={16} />}
-          </button>
-
-          {expandedSectors.has(sector) && (
-            <div className="pf-table-wrap">
-              <table className="pf-table">
-                <thead>
-                  <tr>
-                    <th>Company</th>
-                    <th>Units</th>
-                    <th>Avg Price</th>
-                    <th>Market Price</th>
-                    <th>Current Value</th>
-                    <th>P&amp;L</th>
-                    <th>Return</th>
-                    <th>Notes</th>
+      <div className="pf-holdings-table">
+        <div className="pf-table-wrap">
+          <table className="pf-table">
+            <thead>
+              <tr>
+                <th>Company</th>
+                <th>Sector</th>
+                <th>Units</th>
+                <th>Avg Price</th>
+                <th>Market Price</th>
+                <th>Current Value</th>
+                <th>P&amp;L</th>
+                <th>Return</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredPositions.length ? filteredPositions.map(p => {
+                const val = positionValue(p)
+                const pnl = positionPnL(p)
+                const ret = positionReturnPct(p)
+                return (
+                  <tr key={p.id}>
+                    <td>
+                      <div className="pf-company-cell">
+                        <CompanyLogo domain={p.domain} name={p.name} color={p.color} />
+                        <div>
+                          <div className="pf-company-name">{p.name}</div>
+                          <div className="pf-company-symbol">{p.symbol}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td>{p.sector}</td>
+                    <td>{p.units}</td>
+                    <td>₹{p.avgPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                    <td>₹{p.marketPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                    <td><strong>{fmt(val)}</strong></td>
+                    <td className={pnl >= 0 ? 'up' : 'down'}>
+                      {pnl >= 0 ? '+' : ''}{fmt(Math.abs(pnl))}
+                    </td>
+                    <td>
+                      <span className={`pf-return-badge ${ret >= 0 ? 'up' : 'down'}`}>
+                        {ret >= 0 ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}
+                        {ret >= 0 ? '+' : ''}{ret.toFixed(2)}%
+                      </span>
+                    </td>
+                    <td>
+                      <button className="pf-note-btn" onClick={() => setNoteTarget(p)}>
+                        <StickyNote size={14} />
+                        {p.notes ? 'Edit note' : 'Add note'}
+                      </button>
+                      {p.notes && <div className="pf-note-preview">{p.notes.slice(0, 40)}{p.notes.length > 40 ? '…' : ''}</div>}
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {sectorPositions.map(p => {
-                    const val = positionValue(p)
-                    const pnl = positionPnL(p)
-                    const ret = positionReturnPct(p)
-                    return (
-                      <tr key={p.id}>
-                        <td>
-                          <div className="pf-company-cell">
-                            <CompanyLogo domain={p.domain} name={p.name} color={p.color} />
-                            <div>
-                              <div className="pf-company-name">{p.name}</div>
-                              <div className="pf-company-symbol">{p.symbol}</div>
-                            </div>
-                          </div>
-                        </td>
-                        <td>{p.units}</td>
-                        <td>₹{p.avgPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
-                        <td>₹{p.marketPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
-                        <td><strong>{fmt(val)}</strong></td>
-                        <td className={pnl >= 0 ? 'up' : 'down'}>
-                          {pnl >= 0 ? '+' : ''}{fmt(Math.abs(pnl))}
-                        </td>
-                        <td>
-                          <span className={`pf-return-badge ${ret >= 0 ? 'up' : 'down'}`}>
-                            {ret >= 0 ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}
-                            {ret >= 0 ? '+' : ''}{ret.toFixed(2)}%
-                          </span>
-                        </td>
-                        <td>
-                          <button className="pf-note-btn" onClick={() => setNoteTarget(p)}>
-                            <StickyNote size={14} />
-                            {p.notes ? 'Edit note' : 'Add note'}
-                          </button>
-                          {p.notes && <div className="pf-note-preview">{p.notes.slice(0, 40)}{p.notes.length > 40 ? '…' : ''}</div>}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+                )
+              }) : (
+                <tr><td className="pf-empty-holdings" colSpan={9}>No holdings match these filters.</td></tr>
+              )}
+            </tbody>
+          </table>
         </div>
-      ))}
+      </div>
 
       <div className="pf-disclaimer">
         Illustrative sample values for demo purposes only. Not connected to a live brokerage account.
       </div>
-        </>
-      )}
     </div>
   )
 }

@@ -91,7 +91,9 @@
 .pf-sector-card-bar div { height:100%; border-radius:999px; }
 
 /* Holdings toolbar */
-.pf-holdings-toolbar { display:flex; align-items:center; gap:12px; margin-left:auto; }
+.pf-holdings-toolbar { display:flex; align-items:center; gap:12px; margin-left:auto; flex-wrap:wrap; }
+.pf-sector-filter-label { display:flex; align-items:center; gap:7px; color:#788595; font:600 12px 'DM Sans',sans-serif; }
+.pf-sector-filter-label select { max-width:210px; padding:8px 28px 8px 10px; border:1px solid #d8e1ec; border-radius:9px; background:#fff; color:#132033; font:500 13px 'DM Sans',sans-serif; }
 .pf-search-box { display:flex; align-items:center; gap:7px; padding:8px 12px;
   border:1px solid #d8e1ec; border-radius:9px; background:#fff; color:#788595; }
 .pf-search-box input { border:0; outline:0; color:#132033; font-size:13px; background:transparent; width:160px; }
@@ -101,13 +103,10 @@
   background:#fff; color:#526274; font-size:12px; font-weight:600; }
 .pf-sort-tabs button.active { background:#1677e8; color:#fff; border-color:#1677e8; }
 
-/* Sector group */
-.pf-sector-group { margin:0 36px 14px; border:1px solid #e0e6ed; border-radius:14px;
+/* Holdings table */
+.pf-holdings-table { margin:0 36px 14px; border:1px solid #e0e6ed; border-radius:14px;
   overflow:hidden; background:#fff; box-shadow:0 4px 16px rgba(25,46,72,.04); }
-.pf-sector-group-header { width:100%; display:flex; align-items:center; gap:10px;
-  padding:16px 20px; border:0; background:#fafcff; color:#132033; font-size:14px;
-  text-align:left; border-bottom:1px solid #edf1f5; }
-.pf-sector-group-header:hover { background:#f0f7ff; }
+.pf-empty-holdings { padding:28px!important; color:#788595; text-align:center; }
 
 /* Table */
 .pf-table-wrap { overflow-x:auto; }
@@ -176,7 +175,7 @@
   .pf-sector-grid { grid-template-columns:repeat(2,1fr); padding:0 16px; }
   .pf-section-heading { padding:24px 16px 12px; font-size:15px; flex-direction:column; align-items:flex-start; }
   .pf-holdings-toolbar { width:100%; }
-  .pf-sector-group { margin:0 16px 12px; }
+  .pf-holdings-table { margin:0 16px 12px; }
 }
 
 /* Light monochrome theme */
@@ -184,12 +183,12 @@
 .pf-header { background:#fff; color:#111; border-bottom:1px solid #e5e5e5; }
 .pf-back,.pf-btn-ghost { border-color:#cfcfcf; color:#111; }.pf-back:hover,.pf-btn-ghost:hover { background:#f3f3f3; color:#111; }
 .pf-btn-primary { background:#111; color:#fff; }.pf-btn-primary:hover { background:#333; }
-.pf-summary-card,.pf-donut-card,.pf-sector-card,.pf-sector-group { background:#fff; border-color:#dedede; box-shadow:0 4px 16px rgba(0,0,0,.04); }
+.pf-summary-card,.pf-donut-card,.pf-sector-card,.pf-holdings-table { background:#fff; border-color:#dedede; box-shadow:0 4px 16px rgba(0,0,0,.04); }
 .pf-summary-main,.pf-chart-card { background:#fff; color:#111; border-color:#dedede; box-shadow:0 8px 28px rgba(0,0,0,.05); }
 .pf-summary-main .pf-label { color:#777; }.pf-range-tabs { background:#f1f1f1; }.pf-range-tabs button { color:#777; }.pf-range-tabs button.active { background:#111; color:#fff; }
 .pf-chart-guides,.pf-chart-axis { color:#777; }.pf-donut-center { color:#111; }.pf-donut-center span { color:#777; }
 .pf-sector-name,.pf-sector-pct,.pf-section-heading,.pf-sector-card-value,.pf-company-name { color:#111; }.pf-sector-card-name { color:#666; }.pf-sector-card-bar { background:#ededed; }
 .pf-search-box,.pf-sort-tabs button,.pf-note-btn { border-color:#d5d5d5; background:#fff; color:#111; }.pf-search-box input { color:#111; }.pf-sort-tabs button.active { background:#111; border-color:#111; color:#fff; }.pf-note-btn:hover { border-color:#111; color:#111; }
-.pf-sector-group-header { background:#fafafa; color:#111; border-color:#e5e5e5; }.pf-sector-group-header:hover,.pf-table tr:hover td { background:#f3f3f3; }.pf-table th { background:#fafafa; color:#777; border-color:#e5e5e5; }.pf-table td { border-color:#ededed; }
+.pf-sector-filter-label select { border-color:#d5d5d5; color:#111; }.pf-table tr:hover td { background:#f3f3f3; }.pf-table th { background:#fafafa; color:#777; border-color:#e5e5e5; }.pf-table td { border-color:#ededed; }
 .pf-company-symbol,.pf-note-preview,.pf-disclaimer,.pf-last-updated { color:#777; }
 .pf-modal-overlay { background:rgba(255,255,255,.78); }.pf-modal { background:#fff; color:#111; border-color:#d5d5d5; box-shadow:0 30px 90px rgba(0,0,0,.16); }.pf-modal-sub { color:#777; }.pf-modal-close { color:#111; border-color:#d5d5d5; }.pf-modal-textarea { background:#fafafa; color:#111; border-color:#d5d5d5; }.pf-modal-textarea:focus { border-color:#111; }

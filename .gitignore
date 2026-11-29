@@ -15,6 +15,8 @@ env/
 node_modules/
 frontend/dist/
 frontend/.vite/
+src/adapter/
+src/merged/
 npm-debug.log*
 
 # Environment & Secrets

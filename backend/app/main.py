@@ -106,8 +106,7 @@ def health():
     return {
         "status": "ok",
         "yfinance_enabled": settings.ENABLE_YFINANCE,
-        "pollinations_configured": voice_status["pollinations"],
-        "pollinations_base_url": settings.POLLINATIONS_BASE_URL,
+        "pollinations_configured": bool(voice_status["pollinations"]),
         "anthropic_configured": bool(settings.ANTHROPIC_API_KEY),
         "sarvam_configured": bool(settings.SARVAM_API_KEY),
         "wispr_configured": bool(settings.WISPR_API_KEY),
