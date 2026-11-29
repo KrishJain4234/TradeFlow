@@ -68,6 +68,18 @@ def get_pollinations_model() -> str:
     return os.getenv("POLLINATIONS_MODEL") or POLLINATIONS_MODEL
 
 
+def _pollinations_enabled() -> bool:
+    return bool(get_pollinations_key()) or os.getenv("ENABLE_POLLINATIONS", "").lower() == "true"
+
+
+def _pollinations_headers() -> dict[str, str]:
+    headers = {"Content-Type": "application/json"}
+    key = get_pollinations_key()
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+    return headers
+
+
 _WHISPER_CACHE: dict[str, Any] = {}
 
 

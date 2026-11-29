@@ -12,7 +12,7 @@ import {
   recordVoiceQuery,
 } from './languages'
 
-const API = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
+const API = import.meta.env.VITE_API_URL ?? (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:8000' : '')
 type Action = { id: string; label: string }
 type Reply = { intent: string; message: string; response_language?: string; ui_action?: string; route_target?: string | null; sources?: { label: string; url?: string | null; timestamp?: string | null }[]; suggested_actions?: Action[]; action_payload?: Record<string, unknown> | null; requires_approval?: boolean }
 type Message = { role: 'assistant' | 'user'; text: string; reply?: Reply; orderPlaced?: boolean }
