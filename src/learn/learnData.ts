@@ -927,3 +927,533 @@ export const INDUSTRIES: IndustryPlaybook[] = [
     voicePrompt: 'Explain bull market',
   },
 ]
+
+export interface GlobalExchangeMetric {
+  name: string
+  shortName: string
+  whatItMeans: string
+  benchmarkNote: string
+  whyItMatters: string
+}
+
+export interface GlobalExchangePlaybook {
+  id: string
+  country: string
+  countryCode: string
+  exchangeName: string
+  shortName: string
+  currency: string
+  tradingHoursIST: string
+  benchmarkIndex: string
+  tagline: string
+  flagshipStocks: string[]
+  howIndianInvestorsAccess: string
+  howMarketIsJudged: string
+  metrics: GlobalExchangeMetric[]
+  opportunities: string[]
+  watchOuts: string[]
+  voicePrompt: string
+}
+
+export const GLOBAL_EXCHANGES: GlobalExchangePlaybook[] = [
+  {
+    id: 'india-nse-bse',
+    country: 'India',
+    countryCode: 'IN',
+    exchangeName: 'National Stock Exchange & Bombay Stock Exchange',
+    shortName: 'NSE / BSE',
+    currency: 'INR (₹)',
+    tradingHoursIST: '09:15 AM – 03:30 PM IST',
+    benchmarkIndex: 'NIFTY 50 & BSE SENSEX',
+    tagline: 'Home market—world’s fastest-growing major equity ecosystem with T+1 settlement and deep retail/FII participation.',
+    flagshipStocks: ['Reliance Industries', 'HDFC Bank', 'TCS', 'ICICI Bank', 'Infosys'],
+    howIndianInvestorsAccess:
+      'Direct access via SEBI-registered brokers (Zerodha, Groww, Upstox, Angel One) with zero currency conversion friction. Settlement is T+1, and equities held >12 months qualify for LTCG tax rules.',
+    howMarketIsJudged:
+      'Analysts track domestic SIP inflows (DIIs) vs Foreign Institutional Investor (FII) flows, RBI repo rate policy, quarterly GDP/earnings growth, and India VIX for sentiment.',
+    metrics: [
+      {
+        name: 'FII vs DII Net Flows',
+        shortName: 'Institutional Flows',
+        whatItMeans: 'Daily net buying/selling by foreign funds vs domestic mutual funds and insurers.',
+        benchmarkNote: 'Steady ₹20,000+ Cr monthly SIP inflows cushion global FII sell-offs',
+        whyItMatters: 'Explains short-term index swings even when company fundamentals have not changed.',
+      },
+      {
+        name: 'NIFTY 50 Trailing & Forward P/E',
+        shortName: 'Index Valuation',
+        whatItMeans: 'Price-to-Earnings multiple of India’s top 50 liquid blue-chip companies.',
+        benchmarkNote: 'Historical comfort zone ~18x–22x; >24x requires strong earnings delivery',
+        whyItMatters: 'Helps gauge whether broad Indian large-caps are priced for perfection or offering margin of safety.',
+      },
+      {
+        name: 'Settlement & Tax Rules (T+1 / STCG / LTCG)',
+        shortName: 'Settlement & Tax',
+        whatItMeans: 'Shares settle in 1 business day; gains taxed at 20% STCG (<1 yr) or 12.5% LTCG (>1 yr above ₹1.25L exemption).',
+        benchmarkNote: 'T+1 is among the fastest settlement cycles globally',
+        whyItMatters: 'Lower turnover and >12-month holding periods preserve compounding after tax.',
+      },
+    ],
+    opportunities: [
+      'Structural domestic consumption, banking formalization, and digital infrastructure tailwinds',
+      'Consistent domestic SIP inflows providing structural liquidity support',
+      'Zero FX conversion cost or LRS TCS paperwork for resident Indians',
+    ],
+    watchOuts: [
+      'Rich valuation multiples in mid/small-caps during retail euphoria',
+      'Sensitivity to crude oil spikes and USD/INR depreciation',
+      'FII outflows when US Treasury yields surge',
+    ],
+    voicePrompt: 'Explain NIFTY 50 and SENSEX',
+  },
+  {
+    id: 'us-nasdaq',
+    country: 'United States',
+    countryCode: 'US',
+    exchangeName: 'NASDAQ Stock Market',
+    shortName: 'NASDAQ',
+    currency: 'USD ($)',
+    tradingHoursIST: '07:00 PM – 01:30 AM IST (Summer) / 08:00 PM – 02:30 AM IST (Winter)',
+    benchmarkIndex: 'NASDAQ-100 & NASDAQ Composite',
+    tagline: '#1 international destination for Indian investors—home to global AI, cloud, semiconductor, and consumer-tech giants.',
+    flagshipStocks: ['Apple (AAPL)', 'Microsoft (MSFT)', 'NVIDIA (NVDA)', 'Amazon (AMZN)', 'Alphabet (GOOGL)'],
+    howIndianInvestorsAccess:
+      'Indian residents invest via RBI’s Liberalised Remittance Scheme (LRS, up to $250,000/year) using platforms like INDmoney, Vested, Interactive Brokers, or NSE IFSC (GIFT City) / Indian NASDAQ-100 ETFs & FoFs.',
+    howMarketIsJudged:
+      'Tech-heavy growth exchange—extremely sensitive to US Federal Reserve interest rates, 10-year US Treasury yields, AI/cloud capex guidance, and quarterly EPS beats.',
+    metrics: [
+      {
+        name: 'US 10-Year Treasury Yield & Fed Funds Rate',
+        shortName: 'US Rates',
+        whatItMeans: 'Risk-free US government bond yield used to discount future tech cash flows.',
+        benchmarkNote: 'Falling yields generally boost high-growth NASDAQ multiples; sharp spikes compress them',
+        whyItMatters: 'Growth stocks derive most value from future earnings, making them rate-sensitive.',
+      },
+      {
+        name: 'LRS Remittance & TCS + Withholding Tax',
+        shortName: 'LRS & Tax',
+        whatItMeans: '20% TCS applies above ₹7L/year LRS remittance (claimable as ITR credit); US deducts 25% tax on dividends (DTAA).',
+        benchmarkNote: 'Long-term capital gains (>24 months unlisted/foreign) taxed at 12.5% in India',
+        whyItMatters: 'Must factor FX spread, TCS cashflow, and Foreign Assets Schedule (FA) reporting in ITR.',
+      },
+      {
+        name: 'Fractional Shares & USD Appreciation',
+        shortName: 'Fractional + USD Hedge',
+        whatItMeans: 'Ability to buy 0.05 shares of high-priced US stocks while holding USD-denominated assets.',
+        benchmarkNote: 'INR historically depreciates ~3%–4% annually vs USD over long cycles',
+        whyItMatters: 'Adds natural currency diversification to an all-INR Indian portfolio.',
+      },
+    ],
+    opportunities: [
+      'Direct ownership of global AI, cloud, and semiconductor monopolies unavailable on Indian exchanges',
+      'Natural USD currency hedge against long-term INR depreciation',
+      'Fractional investing lets you start with as little as $1–$10',
+    ],
+    watchOuts: [
+      'High concentration risk—top 7 mega-cap tech stocks dominate index weightage',
+      'Mandatory Schedule FA disclosure in Indian Income Tax Returns',
+      'Late-night IST trading hours and sharp post-earnings gaps',
+    ],
+    voicePrompt: 'How do Indian investors invest in NASDAQ stocks?',
+  },
+  {
+    id: 'us-nyse',
+    country: 'United States',
+    countryCode: 'US',
+    exchangeName: 'New York Stock Exchange',
+    shortName: 'NYSE',
+    currency: 'USD ($)',
+    tradingHoursIST: '07:00 PM – 01:30 AM IST (Summer) / 08:00 PM – 02:30 AM IST (Winter)',
+    benchmarkIndex: 'S&P 500 & Dow Jones Industrial Average',
+    tagline: 'World’s largest exchange by market cap—blue-chip financials, healthcare, energy, industrials, and Indian ADRs.',
+    flagshipStocks: ['Berkshire Hathaway', 'JPMorgan Chase', 'Eli Lilly', 'Visa', 'Infosys / HDFC Bank (ADRs)'],
+    howIndianInvestorsAccess:
+      'Accessible via LRS international brokerages (Interactive Brokers, Vested, INDmoney), S&P 500 Indian mutual fund FoFs/ETFs, or GIFT City routes.',
+    howMarketIsJudged:
+      'Broader economic bellwether than NASDAQ—driven by US GDP, consumer spending, corporate buybacks, banking credit health, and S&P 500 earnings breadth.',
+    metrics: [
+      {
+        name: 'S&P 500 Forward P/E & Earnings Breadth',
+        shortName: 'S&P 500 Valuation',
+        whatItMeans: 'Forward 12-month valuation across 500 leading US companies spanning all 11 GICS sectors.',
+        benchmarkNote: '10-year average ~18x; equal-weight vs cap-weight spread shows market breadth',
+        whyItMatters: 'Shows whether rallies are broad-based across banks/industrials or narrow.',
+      },
+      {
+        name: 'American Depositary Receipts (ADRs)',
+        shortName: 'Indian ADRs',
+        whatItMeans: 'US-listed certificates representing Indian companies like HDFC Bank (HDB), ICICI Bank (IBN), Infosys (INFY).',
+        benchmarkNote: 'ADR premiums/discounts vs NSE price signal overnight global sentiment',
+        whyItMatters: 'Indian traders watch NYSE ADR moves overnight to anticipate NSE morning gaps.',
+      },
+      {
+        name: 'Dividend Aristocrats & Share Buybacks',
+        shortName: 'Shareholder Yield',
+        whatItMeans: 'Combined cash returned via dividends plus share repurchases reducing share count.',
+        benchmarkNote: '25+ consecutive years of dividend hikes for Aristocrats',
+        whyItMatters: 'US blue chips favor buybacks over dividends, boosting EPS tax-efficiently.',
+      },
+    ],
+    opportunities: [
+      'Diversification into global healthcare, payments, defense, and industrial leaders',
+      'Deepest institutional liquidity and tightest bid-ask spreads globally',
+      'Lower single-sector volatility compared to pure-play tech indices',
+    ],
+    watchOuts: [
+      'US estate tax threshold ($60,000 for non-resident aliens holding direct US-domiciled assets)',
+      '25% dividend withholding tax under India-US DTAA (creditable via Form 67)',
+      'FX conversion and international wire transfer fees',
+    ],
+    voicePrompt: 'Explain S&P 500 vs NASDAQ',
+  },
+  {
+    id: 'uk-lse',
+    country: 'United Kingdom',
+    countryCode: 'GB',
+    exchangeName: 'London Stock Exchange',
+    shortName: 'LSE',
+    currency: 'GBP (£) / USD',
+    tradingHoursIST: '01:30 PM – 10:00 PM IST (Summer) / 02:30 PM – 11:00 PM IST (Winter)',
+    benchmarkIndex: 'FTSE 100 & FTSE 250',
+    tagline: 'Europe’s premier financial hub—known for Irish/UK-domiciled UCITS ETFs, global miners, banks, and Indian GDRs.',
+    flagshipStocks: ['AstraZeneca', 'Shell', 'HSBC', 'Unilever', 'Reliance / SBI (GDRs)'],
+    howIndianInvestorsAccess:
+      'Accessible via global multi-market brokers (Interactive Brokers, Saxo, Charles Schwab International) under RBI LRS. Very popular among Indian HNIs for Ireland-domiciled UCITS ETFs listed on LSE.',
+    howMarketIsJudged:
+      'FTSE 100 earns over 70% of its revenue outside the UK—making it heavily influenced by global commodity prices, GBP/USD moves, and Bank of England policy.',
+    metrics: [
+      {
+        name: 'UCITS ETFs (Ireland-Domiciled on LSE)',
+        shortName: 'UCITS Advantage',
+        whatItMeans: 'US/Global index ETFs listed in London (in USD) domiciled in Ireland instead of the US.',
+        benchmarkNote: '15% US dividend withholding (vs 25%–30%) and avoids US estate tax',
+        whyItMatters: 'Savvy Indian global investors prefer LSE-listed UCITS ETFs like CSPX/VWRA for tax efficiency.',
+      },
+      {
+        name: 'UK Stamp Duty Reserve Tax (0.5%)',
+        shortName: 'Stamp Duty',
+        whatItMeans: 'One-time 0.5% transaction tax on buying individual UK company shares (exempt on ETFs).',
+        benchmarkNote: '0% on LSE-listed ETFs; 0.5% on UK single-stock purchases',
+        whyItMatters: 'Increases friction for frequent trading in individual UK stocks.',
+      },
+      {
+        name: 'FTSE 100 Dividend Yield',
+        shortName: 'Dividend Yield',
+        whatItMeans: 'Annual cash dividend yield of London’s top 100 companies.',
+        benchmarkNote: 'Typically 3.5%–4.2%, among the highest in developed markets',
+        whyItMatters: 'Attracts income-focused investors seeking GBP/USD cash flows.',
+      },
+    ],
+    opportunities: [
+      'Convenient afternoon-to-evening IST trading window overlapping with India’s market close',
+      'Tax-efficient Ireland-domiciled UCITS ETFs for global/S&P 500 exposure',
+      'Strong representation of global pharma, energy, and luxury consumer brands',
+    ],
+    watchOuts: [
+      '0.5% Stamp Duty on individual UK equity buys',
+      'Lower tech/AI growth weight compared to US exchanges',
+      'GBP currency volatility tied to UK inflation and BoE rate cycles',
+    ],
+    voicePrompt: 'What are UCITS ETFs on London Stock Exchange?',
+  },
+  {
+    id: 'japan-tse',
+    country: 'Japan',
+    countryCode: 'JP',
+    exchangeName: 'Tokyo Stock Exchange (JPX)',
+    shortName: 'TSE / JPX',
+    currency: 'JPY (¥)',
+    tradingHoursIST: '05:30 AM – 11:30 AM IST (with 08:00–09:00 AM lunch break)',
+    benchmarkIndex: 'Nikkei 225 & TOPIX',
+    tagline: 'Asia’s powerhouse for robotics, precision manufacturing, autos, and corporate governance reform.',
+    flagshipStocks: ['Toyota Motor', 'Sony Group', 'Tokyo Electron', 'Keyence', 'Nintendo'],
+    howIndianInvestorsAccess:
+      'Via global brokers supporting TSE (Interactive Brokers) under LRS, or India-domiciled Japan equity mutual funds (e.g., Nippon India Japan Equity Fund) in INR.',
+    howMarketIsJudged:
+      'Driven by Bank of Japan (BoJ) yield-curve/rate decisions, USD/JPY exchange rate (weaker yen boosts exporter profits), and TSE’s push for companies trading below 1x P/B to boost ROE.',
+    metrics: [
+      {
+        name: 'Price-to-Book (P/B < 1x Reform Drive)',
+        shortName: 'P/B Governance',
+        whatItMeans: 'TSE’s landmark mandate requiring companies trading below 1.0x book value to unlock capital via buybacks/dividends.',
+        benchmarkNote: 'Rising ROE & record share buybacks have re-rated Japanese equities',
+        whyItMatters: 'Turned cash-hoarding Japanese firms into shareholder-friendly compounders.',
+      },
+      {
+        name: 'USD/JPY Exchange Rate & Yen Carry Trade',
+        shortName: 'JPY Sensitivity',
+        whatItMeans: 'Value of Japanese Yen against USD; cheap yen makes Toyota/Sony exports more competitive.',
+        benchmarkNote: 'Sudden BoJ rate hikes can unwind global yen carry trades sharply',
+        whyItMatters: 'Currency swings directly impact both exporter earnings and Indian investors’ INR returns.',
+      },
+      {
+        name: 'Board Lot Size (100-Share Rule)',
+        shortName: '100-Share Lot',
+        whatItMeans: 'Most TSE stocks trade in minimum lots of 100 shares rather than 1 share.',
+        benchmarkNote: 'Requires higher minimum capital per single-stock position',
+        whyItMatters: 'Many retail investors prefer Japan ETFs or Indian Japan-focused mutual funds for smaller tickets.',
+      },
+    ],
+    opportunities: [
+      'Global leadership in industrial robotics, semiconductor equipment, and gaming IP',
+      'Structural corporate governance reforms unlocking massive balance-sheet cash',
+      'Morning IST trading hours align with early Asian market sentiment',
+    ],
+    watchOuts: [
+      '100-share minimum lot size makes direct single-stock diversification expensive',
+      'Sharp yen appreciation can hurt exporter margins and trigger global volatility',
+      'Aging domestic demographics make global export share critical',
+    ],
+    voicePrompt: 'Explain Nikkei 225 and Japanese stock market',
+  },
+  {
+    id: 'hongkong-hkex',
+    country: 'Hong Kong',
+    countryCode: 'HK',
+    exchangeName: 'Hong Kong Exchanges and Clearing',
+    shortName: 'HKEX',
+    currency: 'HKD (HK$)',
+    tradingHoursIST: '07:00 AM – 01:30 PM IST (with 09:30–10:30 AM lunch break)',
+    benchmarkIndex: 'Hang Seng Index (HSI) & Hang Seng Tech',
+    tagline: 'Global gateway to Chinese internet giants, Asian insurers, and EV leaders in a USD-pegged currency.',
+    flagshipStocks: ['Tencent', 'Alibaba', 'BYD', 'AIA Group', 'Meituan'],
+    howIndianInvestorsAccess:
+      'Via Interactive Brokers under RBI LRS, or via India-listed Hang Seng BeES ETF / Greater China mutual funds (subject to SEBI overseas fund limits).',
+    howMarketIsJudged:
+      'Driven by China’s fiscal/monetary stimulus, Beijing tech/regulatory policy, US-China tariff headlines, and HKD peg stability (7.75–7.85 per USD).',
+    metrics: [
+      {
+        name: 'Hang Seng P/E vs Global Peers',
+        shortName: 'Deep Value P/E',
+        whatItMeans: 'Valuation multiple of Hong Kong’s flagship Chinese & Asian blue chips.',
+        benchmarkNote: 'Often trades at 8x–11x P/E—half of US/India multiples',
+        whyItMatters: 'Captures sharp mean-reversion rallies whenever China announces stimulus.',
+      },
+      {
+        name: 'HKD–USD Currency Peg',
+        shortName: 'USD Peg',
+        whatItMeans: 'Hong Kong Dollar is tightly pegged to the US Dollar.',
+        benchmarkNote: 'Eliminates wild local currency swings vs USD, though HKMA mirrors Fed rates',
+        whyItMatters: 'Provides USD-like currency stability while accessing Asian growth.',
+      },
+      {
+        name: 'Southbound Stock Connect Flows',
+        shortName: 'Mainland Flows',
+        whatItMeans: 'Capital flowing from Mainland China investors into Hong Kong-listed shares.',
+        benchmarkNote: 'Strong Southbound buying signals domestic Chinese institutional conviction',
+        whyItMatters: 'Helps offset Western fund outflows during geopolitical tension.',
+      },
+    ],
+    opportunities: [
+      'Access to leading Chinese tech, EV (BYD), and battery supply chains at low multiples',
+      'Convenient morning-to-early-afternoon IST overlap with Indian market hours',
+      'Available via Indian NSE-listed Hang Seng ETFs without needing LRS remittance',
+    ],
+    watchOuts: [
+      'Regulatory and geopolitical headline risk (US-China tariffs, tech crackdowns)',
+      'Board-lot minimums and 0.1% HK stamp duty per trade',
+      'SEBI overseas mutual fund caps can occasionally halt fresh Indian ETF/FoF inflows',
+    ],
+    voicePrompt: 'Explain Hang Seng Index',
+  },
+  {
+    id: 'germany-xetra',
+    country: 'Germany',
+    countryCode: 'DE',
+    exchangeName: 'Frankfurt Stock Exchange (Xetra / Deutsche Börse)',
+    shortName: 'Xetra / FSE',
+    currency: 'EUR (€)',
+    tradingHoursIST: '01:30 PM – 10:00 PM IST (Summer) / 02:30 PM – 11:00 PM IST (Winter)',
+    benchmarkIndex: 'DAX 40',
+    tagline: 'Continental Europe’s industrial, enterprise-software, automotive, and engineering powerhouse.',
+    flagshipStocks: ['SAP', 'Siemens', 'Allianz', 'Mercedes-Benz', 'Infineon'],
+    howIndianInvestorsAccess:
+      'Accessible via LRS international brokers (Interactive Brokers) trading on Xetra (IBIS) or via European equity funds/UCITS ETFs.',
+    howMarketIsJudged:
+      'Export-heavy industrial benchmark—analysts watch Eurozone PMI manufacturing data, ECB interest rates, European energy costs, and global industrial capex (China/US demand).',
+    metrics: [
+      {
+        name: 'DAX 40 Total Return Design',
+        shortName: 'Total Return Index',
+        whatItMeans: 'Unlike NIFTY or S&P 500 price indices, the headline DAX automatically reinvests dividends.',
+        benchmarkNote: 'Makes headline DAX appear stronger vs price-only peer indices',
+        whyItMatters: 'Important to compare DAX against S&P 500 Total Return for an apples-to-apples check.',
+      },
+      {
+        name: 'Eurozone Manufacturing PMI & Energy Spreads',
+        shortName: 'PMI & Energy',
+        whatItMeans: 'Monthly industrial activity survey and European natural gas/electricity input costs.',
+        benchmarkNote: 'PMI > 50 signals industrial expansion favoring Siemens, BASF, and autos',
+        whyItMatters: 'German engineering margins depend heavily on affordable energy and export demand.',
+      },
+      {
+        name: 'German Dividend Withholding Tax (26.375%)',
+        shortName: 'Dividend Tax',
+        whatItMeans: 'Tax withheld on German corporate dividends (partly reclaimable/creditable under DTAA).',
+        benchmarkNote: 'Higher withholding than UK (0%) or Ireland UCITS (15%)',
+        whyItMatters: 'Impacts net yield for dividend-heavy stocks like Allianz or Mercedes-Benz.',
+      },
+    ],
+    opportunities: [
+      'Exposure to global industrial automation (Siemens), enterprise software (SAP), and precision engineering',
+      'EUR diversification alongside USD/INR holdings',
+      'Reasonable P/E valuations compared to US mega-caps',
+    ],
+    watchOuts: [
+      'High German dividend withholding tax paperwork',
+      'Cyclical exposure to European energy prices and Chinese auto competition',
+      'Slower domestic Eurozone GDP growth',
+    ],
+    voicePrompt: 'Explain DAX 40 and European stock markets',
+  },
+  {
+    id: 'singapore-sgx',
+    country: 'Singapore',
+    countryCode: 'SG',
+    exchangeName: 'Singapore Exchange',
+    shortName: 'SGX',
+    currency: 'SGD (S$)',
+    tradingHoursIST: '06:30 AM – 02:30 PM IST',
+    benchmarkIndex: 'Straits Times Index (STI)',
+    tagline: 'Asia’s premier REIT, banking, and wealth-management hub—deeply watched by Indian traders for Nifty futures signals.',
+    flagshipStocks: ['DBS Group', 'OCBC', 'UOB', 'Singtel', 'CapitaLand Integrated Commercial Trust'],
+    howIndianInvestorsAccess:
+      'Via LRS global brokers (Interactive Brokers). For Indian traders, the historic SGX Nifty derivative link transitioned to GIFT Nifty (NSE IX in Gujarat), though SGX remains vital for Asian REITs and ASEAN banks.',
+    howMarketIsJudged:
+      'Income & stability market—judged on REIT Distribution Per Unit (DPU), gearing ratios, Singapore bank Net Interest Margins (NIMs), and MAS currency policy.',
+    metrics: [
+      {
+        name: 'S-REIT Distribution Yield & Gearing Ratio',
+        shortName: 'REIT Yield & Debt',
+        whatItMeans: 'Annual cash payout yield from Singapore REITs (offices, data centers, logistics) and debt-to-assets ratio.',
+        benchmarkNote: 'Yields ~5%–6.5% in SGD with regulatory gearing cap at 50%',
+        whyItMatters: '0% dividend withholding tax in Singapore makes SGX a favorite for income investors.',
+      },
+      {
+        name: 'GIFT Nifty / Asian Pre-Market Cue',
+        shortName: 'India Market Cue',
+        whatItMeans: 'Overnight/early-morning Nifty derivatives (historically SGX Nifty, now NSE IX GIFT Nifty in collaboration with SGX).',
+        benchmarkNote: 'Trades ~21 hours a day, setting NSE opening gap expectations at 9:15 AM IST',
+        whyItMatters: 'Almost every active Indian trader checks GIFT Nifty before the Indian market opens.',
+      },
+      {
+        name: '0% Capital Gains & Dividend Withholding Tax',
+        shortName: 'Tax-Friendly Hub',
+        whatItMeans: 'Singapore levies zero capital gains tax and zero dividend withholding tax on standard equities/REITs.',
+        benchmarkNote: 'Note: Resident Indians still pay Indian tax on global income/gains',
+        whyItMatters: 'Avoids foreign tax leakage before Indian tax filing.',
+      },
+    ],
+    opportunities: [
+      'High-yielding SGD-denominated REITs (data centers, retail malls, healthcare) with 0% local withholding',
+      'Strong AAA-rated financial hub and ASEAN growth proxy (DBS, OCBC)',
+      'Early IST morning hours overlapping almost completely with Indian trading day',
+    ],
+    watchOuts: [
+      'Lower capital-appreciation growth than India or US tech',
+      'REIT prices are sensitive to global interest rate hikes',
+      'Index heavily concentrated in 3 local banks (~45%+ of STI)',
+    ],
+    voicePrompt: 'Explain SGX Nifty and GIFT Nifty',
+  },
+  {
+    id: 'china-sse',
+    country: 'China',
+    countryCode: 'CN',
+    exchangeName: 'Shanghai Stock Exchange',
+    shortName: 'SSE',
+    currency: 'CNY (¥)',
+    tradingHoursIST: '07:00 AM – 12:30 PM IST (with 09:00–10:30 AM lunch break)',
+    benchmarkIndex: 'SSE Composite & CSI 300',
+    tagline: 'Mainland China’s onshore "A-share" market—world’s 2nd-largest economy, industrial scale, EVs, and solar/battery leaders.',
+    flagshipStocks: ['Kweichow Moutai', 'ICBC', 'CATL (Shenzhen)', 'China Yangtze Power', 'SAIC Motor'],
+    howIndianInvestorsAccess:
+      'Direct A-share access is restricted to Stock Connect (via Hong Kong) or QFII. Indian investors typically access China A-shares via CSI 300 / MSCI China UCITS ETFs or Greater China funds.',
+    howMarketIsJudged:
+      'Heavily retail-driven onshore market—moves sharply on PBoC liquidity injections, property-sector rescue packages, daily ±10% price limits, and state-backed "National Team" buying.',
+    metrics: [
+      {
+        name: 'Daily ±10% Price Limit & Retail Sentiment',
+        shortName: 'Price Limits',
+        whatItMeans: 'Mainboard A-shares cannot rise or fall more than 10% in a single trading day.',
+        benchmarkNote: 'Margin financing balances signal onshore retail risk appetite',
+        whyItMatters: 'Creates sudden momentum surges and limit-up/limit-down lockouts.',
+      },
+      {
+        name: 'Credit Impulse & Property Sales',
+        shortName: 'Macro Credit',
+        whatItMeans: 'New bank lending and Tier-1/Tier-2 city home sales volumes.',
+        benchmarkNote: 'Stabilizing property prices is key to unlocking Chinese household spending',
+        whyItMatters: 'Indian metal/commodity stocks (Tata Steel, Hindalco) also react strongly to Shanghai data!',
+      },
+      {
+        name: 'Onshore A-Share vs Offshore H-Share Premium',
+        shortName: 'AH Premium',
+        whatItMeans: 'Price gap between the same company listed in Shanghai (A-share) vs Hong Kong (H-share).',
+        benchmarkNote: 'A-shares often trade 20%–40% costlier than identical H-shares',
+        whyItMatters: 'Shows why global investors often prefer buying dual-listed Chinese giants on HKEX.',
+      },
+    ],
+    opportunities: [
+      'Direct exposure to global clean-tech, solar, EV, and industrial manufacturing champions',
+      'Low correlation with US/Indian equities for portfolio diversification',
+      'Watching SSE helps Indian investors anticipate global metal & commodity cycles',
+    ],
+    watchOuts: [
+      'Strict capital controls and limited direct retail access from India',
+      'State policy intervention can override short-term corporate fundamentals',
+      'Property sector debt overhang and geopolitical sanctions risk',
+    ],
+    voicePrompt: 'How does China’s stock market affect Indian metal stocks?',
+  },
+  {
+    id: 'canada-tsx',
+    country: 'Canada',
+    countryCode: 'CA',
+    exchangeName: 'Toronto Stock Exchange',
+    shortName: 'TSX',
+    currency: 'CAD (C$)',
+    tradingHoursIST: '07:00 PM – 01:30 AM IST (Summer) / 08:00 PM – 02:30 AM IST (Winter)',
+    benchmarkIndex: 'S&P/TSX Composite',
+    tagline: 'North America’s commodity & banking hub—dominant in gold/uranium mining, energy, railways, and stable banks.',
+    flagshipStocks: ['Royal Bank of Canada', 'Shopify', 'Enbridge', 'Canadian National Railway', 'Barrick Gold'],
+    howIndianInvestorsAccess:
+      'Accessible via RBI LRS through multi-market brokers like Interactive Brokers (many top Canadian firms like Shopify, RBC, and Barrick are also dual-listed on NYSE).',
+    howMarketIsJudged:
+      'Resource & financial heavy—driven by crude oil, gold, copper, and uranium cycles alongside Bank of Canada interest rates and Canadian housing/mortgage health.',
+    metrics: [
+      {
+        name: 'Resource & Energy Weighting (~30%+)',
+        shortName: 'Commodity Beta',
+        whatItMeans: 'Combined index weight of oil pipelines, gold miners, uranium, and base metals.',
+        benchmarkNote: 'Acts as a natural inflation and commodity hedge alongside US tech',
+        whyItMatters: 'Outperforms when hard assets, gold, and energy prices rally.',
+      },
+      {
+        name: 'Big-6 Canadian Banks Dividend Consistency',
+        shortName: 'Bank Dividends',
+        whatItMeans: 'Oligopoly of 6 major banks (RBC, TD, BMO, Scotiabank, CIBC, National Bank) paying uninterrupted dividends for 100+ years.',
+        benchmarkNote: 'Typical dividend yields ~4%–5% in CAD',
+        whyItMatters: 'Offers conservative North American banking stability.',
+      },
+      {
+        name: 'Dual Listing (TSX + NYSE)',
+        shortName: 'Dual Listings',
+        whatItMeans: 'Major Canadian stocks trade simultaneously in CAD on TSX and USD on NYSE.',
+        benchmarkNote: 'Interactive Brokers lets investors choose USD or CAD settlement',
+        whyItMatters: 'Indian investors often buy the NYSE USD ticker to avoid CAD FX conversion.',
+      },
+    ],
+    opportunities: [
+      'Premier global exchange for gold, copper, lithium, and uranium mining equities',
+      'Stable oligopoly banking and North American rail/pipeline infrastructure',
+      'Exact same evening IST trading hours as NYSE/NASDAQ',
+    ],
+    watchOuts: [
+      '15%–25% Canadian dividend withholding tax (check W-8BEN / NR301 DTAA forms)',
+      'Heavy exposure to commodity downturns and Canadian household mortgage debt',
+      'CAD exchange-rate fluctuations tied to crude oil',
+    ],
+    voicePrompt: 'Explain global diversification for Indian investors',
+  },
+]

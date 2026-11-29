@@ -2,13 +2,15 @@ from __future__ import annotations
 
 import re
 import unicodedata
+import json
+from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from . import providers
-from .agent import run_agent
+from .agent import resolve_mutual_fund_route, run_agent
 from .limits import enforce_rate_limit
 
 router = APIRouter()
@@ -37,7 +39,16 @@ LANGUAGES = {
 ALIASES = {
     "reliance": "RELIANCE", "ril": "RELIANCE", "रिलायंस": "RELIANCE",
     "infosys": "INFY", "infy": "INFY", "इन्फोसिस": "INFY",
-    "tcs": "TCS", "tata consultancy": "TCS", "hdfc bank": "HDFCBANK",
+    "tcs": "TCS", "tata consultancy": "TCS", "tata consultancy services": "TCS",
+    "hdfc bank": "HDFCBANK", "hdfcbank": "HDFCBANK",
+    "icici bank": "ICICIBANK", "icicibank": "ICICIBANK",
+    "sbi": "SBIN", "state bank of india": "SBIN", "sbin": "SBIN",
+    "wipro": "WIPRO",
+    "sun pharma": "SUNPHARMA", "sunpharma": "SUNPHARMA",
+    "dr reddy": "DRREDDY", "dr. reddy's": "DRREDDY", "drreddy": "DRREDDY",
+    "hindustan unilever": "HINDUNILVR", "hindunilvr": "HINDUNILVR", "hul": "HINDUNILVR",
+    "tata motors": "TATAMOTORS", "tatamotors": "TATAMOTORS",
+    "maruti": "MARUTI", "maruti suzuki": "MARUTI",
 }
 ACTION_WORDS = {
     "buy": "BUY", "purchase": "BUY", "kharido": "BUY", "kharidna": "BUY", "खरीदो": "BUY", "खरीदना": "BUY",
@@ -67,6 +78,49 @@ GLOSSARY = {
     "stop loss": {"term": "Stop-loss", "definition": "An instruction intended to trigger an exit when a specified price condition is reached; actual execution can differ from the trigger price.", "example": "A stop trigger at ₹90 may initiate an order if the price reaches that level."},
 }
 
+_LEARNED_PATTERNS_PATH = Path(__file__).with_name("assistant_intent_patterns.json")
+
+
+def _learned_research_match(query: str) -> bool:
+    """Match previously answered research phrasing using escaped, bounded regexes."""
+    try:
+        patterns = json.loads(_LEARNED_PATTERNS_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    if not isinstance(patterns, list):
+        return False
+    normalized = " ".join(query.casefold().split())
+    for item in patterns[-200:]:
+        if not isinstance(item, dict) or item.get("intent") != "market_research":
+            continue
+        try:
+            if re.fullmatch(item["regex"], normalized, flags=re.IGNORECASE):
+                return True
+        except (KeyError, TypeError, re.error):
+            continue
+    return False
+
+
+def _remember_research_query(query: str) -> None:
+    """Persist a safely escaped exact-phrase regex after tool-backed research."""
+    normalized = " ".join(query.casefold().split())
+    if not normalized or len(normalized) > 200 or re.search(r"\d", normalized):
+        return
+    regex = re.escape(normalized).replace(r"\ ", r"\s+")
+    try:
+        patterns = json.loads(_LEARNED_PATTERNS_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        patterns = []
+    if not isinstance(patterns, list):
+        patterns = []
+    if any(item.get("regex") == regex for item in patterns if isinstance(item, dict)):
+        return
+    patterns.append({"intent": "market_research", "regex": regex})
+    try:
+        _LEARNED_PATTERNS_PATH.write_text(json.dumps(patterns[-200:], ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except OSError:
+        pass
+
 PREDEFINED = {
     "company overview": "Demo knowledge: Infosys is an Indian IT services and consulting company. This short profile is static demo content, not current investment research.",
     "key financial ratios": "Demo knowledge: P/E compares price with earnings; EPS is profit per share; debt-to-equity compares borrowings with shareholder equity. Compare companies within relevant sectors and periods.",
@@ -88,7 +142,7 @@ class ExplainRequest(BaseModel):
 
 class TranscriptionRequest(BaseModel):
     audio: str = Field(min_length=16, max_length=34_000_000)
-    language: str = "en"
+    language: str = "auto"
     dictionary: dict[str, str] = Field(default_factory=dict)
 
 class SpeechRequest(BaseModel):
@@ -177,6 +231,18 @@ def transcribe_wispr(request: TranscriptionRequest, http_request: Request):
     except Exception as exc:
         raise HTTPException(status_code=502, detail="Wispr Flow transcription failed; use browser speech or typed input.") from exc
 
+@router.post("/api/voice/transcribe")
+def transcribe_voice(request: TranscriptionRequest, http_request: Request):
+    enforce_rate_limit(http_request, "stt", 15)
+    try:
+        return providers.transcribe_audio(request.audio, request.language, request.dictionary)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="Voice transcription failed; use browser speech or typed input.") from exc
+
 @router.post("/api/voice/speak")
 def speak(request: SpeechRequest, http_request: Request):
     enforce_rate_limit(http_request, "tts", 20)
@@ -213,6 +279,134 @@ def explain(request: ExplainRequest):
             return result
     return {"term": request.term, "definition": "This term is not in the local demo glossary yet. Connect the explanation service to request a generated explanation.", "example": "No example is available in demo mode.", "language": request.language if request.language in LANGUAGES else "en", "response_language": "en", "language_fallback": request.language != "en", "source": "fallback", "mode": "demo"}
 
+def _detect_navigation_intent(folded: str) -> tuple[str, str] | None:
+    nav_verbs = ("open", "show", "see", "view", "go to", "take me", "navigate", "details", "detail", "खोलो", "दिखाओ", "जाओ")
+    has_nav_cue = any(verb in folded for verb in nav_verbs)
+    fund_match = resolve_mutual_fund_route(folded)
+    if fund_match and (has_nav_cue or "mutual fund" in folded or "fund" in folded):
+        return fund_match
+    if has_nav_cue and ("mutual fund" in folded or "mutual funds" in folded):
+        return ("Mutual Funds", "/mutual-funds")
+    if has_nav_cue and any(word in folded for word in ("learn", "learning", "courses", "lessons", "curriculum")):
+        return ("Learn", "/learn")
+    if has_nav_cue and "portfolio" in folded and not any(
+        q in folded for q in ("how is", "what is", "what's", "total", "p&l", "pnl", "best", "worst", "summary", "holdings", "value", "return", "add ", "buy ", "remove ", "delete ")
+    ):
+        return ("Portfolio", "/portfolio")
+    if has_nav_cue and any(word in folded for word in ("screener", "stock screener")):
+        return ("Stock Screener", "/screener")
+    if has_nav_cue and any(word in folded for word in ("markets", "market quotes")):
+        return ("Markets", "/markets")
+    if any(phrase in folded for phrase in ("go home", "open home", "go to dashboard", "back to home", "back to dashboard")):
+        return ("Home", "/home")
+    return None
+
+
+def _handle_local_portfolio_intent(
+    normalized: str,
+    folded: str,
+    language: str,
+    dictionary: dict[str, str],
+    base: dict,
+) -> dict | None:
+    from fastapi import HTTPException as _HTTPException
+    from app.portfolio.router import (
+        HoldingRemoveRequest,
+        HoldingUpsertRequest,
+        _portfolio_summary,
+        voice_remove_holding,
+        voice_upsert_holding,
+    )
+
+    # 1. Remove holding: "remove WIPRO", "delete TCS from portfolio"
+    remove_match = re.search(r"\b(?:remove|delete|drop)\s+([a-zA-Z&]+)\b", normalized, re.IGNORECASE)
+    if remove_match:
+        candidate = remove_match.group(1).strip().upper()
+        symbol = resolve_symbol(candidate.casefold(), dictionary) or candidate
+        try:
+            res = voice_remove_holding(HoldingRemoveRequest(symbol=symbol))
+            p = res["portfolio"]
+            msg = (
+                f"Removed {symbol} from your demo portfolio. "
+                f"Updated portfolio value is ₹{p['total_value']:,.2f} with total P&L ₹{p['total_pnl']:,.2f} ({p['total_pnl_pct']}%). "
+                "This is a demo update only and was not sent to any broker."
+            )
+            return response(
+                "PORTFOLIO_UPDATED",
+                msg,
+                language,
+                **base,
+                ui_action="PORTFOLIO_UPDATED",
+                action_type="PORTFOLIO_MUTATION",
+                action_payload={"symbol": symbol},
+            )
+        except _HTTPException:
+            return response("PORTFOLIO_QUERY", f"{symbol} was not found in your demo portfolio.", language, **base)
+
+    # 2. Add/update holding: "add 5 TCS at 4200", "add 10 shares of INFY at ₹600"
+    add_match = re.search(
+        r"\b(?:add|buy)\s+(\d+)\s+(?:shares?\s+of\s+)?([a-zA-Z&]+)(?:\s+(?:at|@|for)\s*(?:₹|rs\.?\s*)?(\d+(?:\.\d+)?))?",
+        normalized,
+        re.IGNORECASE,
+    )
+    if add_match and any(kw in folded for kw in ("add", "portfolio", "holding", " at ", "@")):
+        units = int(add_match.group(1))
+        raw_sym = add_match.group(2).strip().upper()
+        symbol = resolve_symbol(raw_sym.casefold(), dictionary) or raw_sym
+        price_str = add_match.group(3)
+        if units > 0 and price_str:
+            price = float(price_str)
+            res = voice_upsert_holding(HoldingUpsertRequest(symbol=symbol, units=units, avg_price=price))
+            h = res["holding"]
+            p = res["portfolio"]
+            action_word = "Updated" if res["action"] == "updated" else "Added"
+            inv = h["units"] * h["avg_price"]
+            cur = h["units"] * h["market_price"]
+            h_pnl = cur - inv
+            h_pnl_pct = (h_pnl / inv * 100) if inv else 0.0
+            msg = (
+                f"{action_word} {symbol} in your demo portfolio: {h['units']} units at avg ₹{h['avg_price']:,.2f}. "
+                f"Total portfolio value is now ₹{p['total_value']:,.2f}. Demo only — not sent to any broker."
+            )
+            return response(
+                "PORTFOLIO_UPDATED",
+                msg,
+                language,
+                **base,
+                ui_action="PORTFOLIO_UPDATED",
+                action_type="PORTFOLIO_MUTATION",
+                action_payload={**h, "pnl": round(h_pnl, 2), "pnl_pct": round(h_pnl_pct, 2)},
+            )
+
+    # 3. Portfolio queries
+    is_portfolio_query = any(
+        kw in folded
+        for kw in ("portfolio", "holdings", "best stock", "worst stock", "top gainer", "top loser", "total p&l", "total pnl", "my stocks", "my shares")
+    )
+    if not is_portfolio_query:
+        return None
+
+    summary = _portfolio_summary()
+    if any(kw in folded for kw in ("best", "top gainer", "highest return")):
+        top = summary["top_gainers"][0] if summary["top_gainers"] else None
+        if top:
+            msg = f"Your best performing holding is {top['name']} ({top['symbol']}) at +{top['pnl_pct']:.2f}% (P&L: ₹{top['pnl']:,.2f}, {top['units']} units)."
+            return response("PORTFOLIO_QUERY", msg, language, **base)
+    if any(kw in folded for kw in ("worst", "top loser", "lowest return")):
+        low = summary["top_losers"][0] if summary["top_losers"] else None
+        if low:
+            msg = f"Your lowest performing holding is {low['name']} ({low['symbol']}) at {low['pnl_pct']:.2f}% (P&L: ₹{low['pnl']:,.2f}, {low['units']} units)."
+            return response("PORTFOLIO_QUERY", msg, language, **base)
+
+    top_names = ", ".join(f"{h['symbol']} ({h['pnl_pct']:+.1f}%)" for h in summary["holdings"][:3])
+    msg = (
+        f"Your demo portfolio holds {summary['num_holdings']} stocks worth ₹{summary['total_value']:,.2f} "
+        f"(invested ₹{summary['total_invested']:,.2f}). Total P&L is ₹{summary['total_pnl']:,.2f} ({summary['total_pnl_pct']:+.2f}%). "
+        f"Largest positions: {top_names}."
+    )
+    return response("PORTFOLIO_QUERY", msg, language, **base, suggested_actions=[{"id": "OPEN_PORTFOLIO", "label": "Open portfolio"}])
+
+
 def _extract_local_intent(
     normalized: str,
     original: str,
@@ -233,6 +427,21 @@ def _extract_local_intent(
         "currency_values_inr": [float((a or b).replace(",", "")) for a, b in currencies],
     }
 
+    live_ai_enabled = bool(providers.get_pollinations_key())
+
+    nav_match = _detect_navigation_intent(folded)
+    if nav_match:
+        label, route_target = nav_match
+        return response(
+            "UI_NAVIGATE",
+            f"Opening {label} for you.",
+            language,
+            **base,
+            ui_action="NAVIGATE",
+            route_target=route_target,
+            extracted_entities={"route_target": route_target, "label": label},
+        )
+
     # Explain terms before broad research classification.
     searchable_text = re.sub(r"[^a-z0-9]", "", folded)
     for term in GLOSSARY:
@@ -242,14 +451,15 @@ def _extract_local_intent(
             item = explain(ExplainRequest(term=term, language=language))
             return response("EXPLAIN_TERM", f"{item['term']}: {item['definition']} {item['example']}", language, **base, extracted_entities={"term": item["term"]}, suggested_actions=[{"id": "LISTEN", "label": "Listen"}])
 
-    for query, answer in PREDEFINED.items():
-        if query in folded:
-            return response("STOCK_RESEARCH_PREDEFINED", answer, language, **base, sources=[{"label": "Local demo knowledge", "url": None, "timestamp": None}], extracted_entities={"query": query}, suggested_actions=[{"id": "MORE_DETAIL", "label": "More detail"}])
+    if not live_ai_enabled:
+        for query, answer in PREDEFINED.items():
+            if query in folded:
+                return response("STOCK_RESEARCH_PREDEFINED", answer, language, **base, sources=[{"label": "Local demo knowledge", "url": None, "timestamp": None}], extracted_entities={"query": query}, suggested_actions=[{"id": "MORE_DETAIL", "label": "More detail"}])
 
     side = next((side for word, side in ACTION_WORDS.items() if (re.search(rf"(?<![a-z0-9_]){re.escape(word)}(?![a-z0-9_])", folded) if word.isascii() else word in folded)), None)
     negative_words = ("मत", "नहीं", "ना", "नको", "नाही", "नका", "ಬೇಡ", "ಬೇಡಿ", "નહીં", "નથી", "வேண்டாம்", "இல்லை", "வேண்டாம்", "செய்யாதே")
     negated_trade = bool(re.search(r"\b(do not|don't|not|never|cancel|mat|nahi|nahin|nako|naka|beda)\b", folded)) or any(word in folded for word in negative_words)
-    if "sector" in folded and any(term in folded for term in ("summary", "summarize", "overview", "sector")):
+    if not live_ai_enabled and "sector" in folded and any(term in folded for term in ("summary", "summarize", "overview", "sector")):
         answer = PREDEFINED.get("sector overview") or PREDEFINED.get("market overview") or "The IT sector includes software services, consulting, and technology products. This is a demo summary, not live market research."
         return response("STOCK_RESEARCH_PREDEFINED", answer, language, **base, sources=[{"label": "Local demo knowledge", "url": None, "timestamp": None}], extracted_entities={"query": "sector summary"})
 
@@ -258,20 +468,22 @@ def _extract_local_intent(
 
     if side and not negated_trade:
         symbol = resolve_symbol(folded, dictionary)
-        qtys = list(re.finditer(r"(?<!\w)(\d+(?:\.\d+)?)\s*(?:shares?|शेयर(?:ों)?|षेअर्स?|शेअर्स?|ಷೇರು(?:ಗಳನ್ನು|ಗಳು|ಗಳ)?|શેર(?:ને|ો)?|பங்குகள(?:ை)?|பங்குகள்)(?=$|\s|[,.;!?])", normalized, re.IGNORECASE))
+        qtys = list(re.finditer(r"(?<!\w)(\d+(?:\.\d+)?)\s*(?:shares?|units?|stocks?|शेयर(?:ों)?|षेअर्स?|शेअर्स?|ಷೇರು(?:ಗಳನ್ನು|ಗಳು|ಗಳ)?|શેર(?:ને|ો)?|பங்குகள(?:ை)?|பங்குகள்)(?=$|\s|[,.;!?])", normalized, re.IGNORECASE))
         qty = qtys[0] if len(qtys) == 1 else None
         if symbol and qty and float(qty.group(1)) > 0 and float(qty.group(1)).is_integer():
-            return response("TRADE_ORDER", f"I understood {side.lower()} {int(float(qty.group(1)))} shares of {symbol}. Review this request in the order preview; the assistant does not place orders.", language, **base, action_type="PREPARE_ORDER", action_payload={"symbol": symbol, "side": side, "quantity": int(float(qty.group(1)))}, requires_approval=True, extracted_entities={"symbol": symbol, "side": side, "quantity": int(float(qty.group(1)))}, suggested_actions=[{"id": "REVIEW_ORDER", "label": "Review order"}])
-        if allow_incomplete_trade:
+            return response("TRADE_ORDER", f"Prepared {side.lower()} order for {int(float(qty.group(1)))} shares of {symbol}. Confirm below to place the order and update your portfolio.", language, **base, action_type="PREPARE_ORDER", action_payload={"symbol": symbol, "side": side, "quantity": int(float(qty.group(1)))}, requires_approval=True, extracted_entities={"symbol": symbol, "side": side, "quantity": int(float(qty.group(1)))}, suggested_actions=[{"id": "REVIEW_ORDER", "label": "Confirm & place order"}])
+        if allow_incomplete_trade and not live_ai_enabled:
             return response("TRADE_ORDER", "I need an unambiguous stock and whole-share quantity before preparing an order. No order was placed.", language, **base, requires_clarification=True, clarification_question="Which stock and how many whole shares?", action_type="PREPARE_ORDER", extracted_entities={"symbol": symbol, "quantity": int(float(qty.group(1))) if qty else None, "side": side})
 
-    if any(word in folded for word in ("portfolio", "watchlist", "holdings")):
-        return response("PORTFOLIO_QUERY", "Portfolio data is not connected in this AI demo. No holdings or values are being invented.", language, **base, suggested_actions=[{"id": "OPEN_PORTFOLIO", "label": "Open portfolio"}])
+    if not live_ai_enabled:
+        portfolio_reply = _handle_local_portfolio_intent(normalized, folded, language, dictionary, base)
+        if portfolio_reply is not None:
+            return portfolio_reply
 
     if any(word in folded for word in ("alert", "notify", "notification")):
         return response("PRICE_ALERT", "I can recognize an alert request, but alert creation is not connected in this AI slice. No alert was created.", language, **base, action_type="PREPARE_ALERT", requires_clarification=True, clarification_question="Which stock, price level and direction should the alert use?")
 
-    if "overview" in folded and resolve_symbol(folded, dictionary):
+    if not live_ai_enabled and "overview" in folded and resolve_symbol(folded, dictionary):
         symbol = resolve_symbol(folded, dictionary)
         info = {"INFY": "Infosys Limited is an Indian IT services and consulting company.", "TCS": "Tata Consultancy Services is an Indian IT services and consulting company.", "RELIANCE": "Reliance Industries is an Indian conglomerate with energy, retail, telecom and other businesses.", "HDFCBANK": "HDFC Bank is an Indian banking and financial-services company."}
         return response("STOCK_RESEARCH_PREDEFINED", f"Demo company overview for {symbol}: {info.get(symbol, 'Company profile data is unavailable in this local overview.')}", language, **base, sources=[{"label": "Local demo knowledge", "url": None, "timestamp": None}], extracted_entities={"symbol": symbol})
@@ -312,9 +524,9 @@ def assistant(request: AssistantRequest, http_request: Request):
             original_numbers = [value.replace(",", "") for value in re.findall(numeric_pattern, normalized)]
             translated_numbers = [value.replace(",", "") for value in re.findall(numeric_pattern, candidate)]
             if original_numbers != translated_numbers:
-                return response("GENERAL_QUERY", "The translation changed a number. Please restate the stock quantity or price in digits; no financial action was prepared.", language, original_text=original, normalized_text=candidate, input_method=request.input_method, requires_clarification=True, clarification_question="Please confirm the numbers exactly as digits.", translation_path="pollinations", translation_conflict=True)
+                return response("GENERAL_QUERY", "The translation changed a number. Please restate the stock quantity or price in digits; no financial action was prepared.", language, original_text=original, normalized_text=candidate, input_method=request.input_method, requires_clarification=True, clarification_question="Please confirm the numbers exactly as digits.", translation_path="sarvam", translation_conflict=True)
             normalized = candidate
-            translation_path = "pollinations"
+            translation_path = "sarvam"
         else:
             translation_path = "local-keyword-fallback"
 
@@ -336,10 +548,12 @@ def assistant(request: AssistantRequest, http_request: Request):
             "original_language": language, "translation_path": translation_path,
             "currency_values_inr": [float((a or b).replace(",", "")) for a, b in currencies]}
 
-    if any(word in folded for word in ("why", "today", "falling", "down", "movement", "announcement", "latest", "news", "week", "kyun", "क्यों", "गिर", "समाचार", "आज", "ಕಡಿಮ", "ಇಳಿಯ", "ಏಕೆ", "घट", "घसर", "குறை", "வீழ", "செய்தி", "пડ", "આજે", "કેમ", "समाचार")):
+    if _learned_research_match(normalized) or any(word in folded for word in ("why", "today", "falling", "down", "movement", "announcement", "latest", "news", "week", "overview", "ratio", "ratios", "sector", "kyun", "क्यों", "गिर", "समाचार", "आज", "ಕಡಿಮ", "ಇಳಿಯ", "ಏಕೆ", "घट", "घसर", "குறை", "வீழ", "செய்தி", "пડ", "આજે", "કેમ", "સમાચાર")):
         agent_answer = run_agent(normalized, language, request.dictionary)
         if agent_answer:
-            return response(agent_answer.get("intent", "STOCK_RESEARCH_OPEN"), agent_answer["message"], language, **base, sources=agent_answer.get("sources", []), action_type=agent_answer.get("action_type"), action_payload=agent_answer.get("action_payload"), requires_approval=agent_answer.get("requires_approval",False), requires_clarification=agent_answer.get("requires_clarification",False), extracted_entities={"query": original})
+            if set(agent_answer.get("used_tools", [])) & {"get_market_price", "get_stock_information", "search_market_news", "search_indian_market_news"}:
+                _remember_research_query(original)
+            return response(agent_answer.get("intent", "STOCK_RESEARCH_OPEN"), agent_answer["message"], language, **base, mode="integrated", data_label="Pollinations AI + Yahoo Finance / Indian RSS feeds; verify before use", ui_action=agent_answer.get("ui_action", "STAY"), route_target=agent_answer.get("route_target"), sources=agent_answer.get("sources", []), action_type=agent_answer.get("action_type"), action_payload=agent_answer.get("action_payload"), requires_approval=agent_answer.get("requires_approval",False), requires_clarification=agent_answer.get("requires_clarification",False), extracted_entities={"query": original})
         symbol = resolve_symbol(folded, request.dictionary)
         if symbol:
             try:
@@ -356,16 +570,36 @@ def assistant(request: AssistantRequest, http_request: Request):
                     if news.get("articles"):
                         parts.append("Recent headlines: " + "; ".join(article["title"] for article in news["articles"][:3] if article.get("title")))
                     parts.append("These sources do not establish a cause for the price move.")
-                    return response("STOCK_RESEARCH_OPEN", " ".join(parts), language, **base, sources=sources, data_label="Yahoo Finance prototype data; not exchange-authoritative", extracted_entities={"symbol":symbol})
+                    return response("STOCK_RESEARCH_OPEN", " ".join(parts), language, **base, mode="integrated", sources=sources, data_label="Yahoo Finance + Indian financial RSS; not exchange-authoritative", extracted_entities={"symbol":symbol})
+            except Exception:
+                pass
+        else:
+            try:
+                rss_news = providers.indian_market_news(normalized, limit=5)
+                if rss_news.get("available"):
+                    sources = [{"label": article.get("publisher"), "url": article.get("url"), "timestamp": article.get("published_at")} for article in rss_news.get("articles", []) if article.get("url")]
+                    headlines = "; ".join(article["title"] for article in rss_news["articles"][:3] if article.get("title"))
+                    return response("STOCK_RESEARCH_OPEN", f"Recent Indian market headlines: {headlines}. Verify source articles for full context.", language, **base, mode="integrated", sources=sources, data_label=rss_news.get("data_label", "Indian financial RSS feeds"), extracted_entities={"query": original})
             except Exception:
                 pass
         return response("STOCK_RESEARCH_OPEN", "API not set: open-ended research needs configured market/news and AI services. Try one of the predefined research queries instead.", language, **base, suggested_actions=[{"id": "PREDEFINED_RESEARCH", "label": "Browse predefined queries"}])
 
     agent_answer = run_agent(normalized, language, request.dictionary)
     if agent_answer:
-        return response(agent_answer.get("intent", "AI_RESPONSE"), agent_answer["message"], language, **base, sources=agent_answer.get("sources", []), action_type=agent_answer.get("action_type"), action_payload=agent_answer.get("action_payload"), requires_approval=agent_answer.get("requires_approval",False), requires_clarification=agent_answer.get("requires_clarification",False), extracted_entities={})
+        if set(agent_answer.get("used_tools", [])) & {"get_market_price", "get_stock_information", "search_market_news", "search_indian_market_news"}:
+            _remember_research_query(original)
+        suggested = [{"id": "REVIEW_ORDER", "label": "Confirm & place order"}] if agent_answer.get("action_type") == "PREPARE_ORDER" else []
+        return response(agent_answer.get("intent", "AI_RESPONSE"), agent_answer["message"], language, **base, mode="integrated", data_label="Pollinations AI + Yahoo Finance / Indian RSS feeds; verify before use", ui_action=agent_answer.get("ui_action", "STAY"), route_target=agent_answer.get("route_target"), sources=agent_answer.get("sources", []), action_type=agent_answer.get("action_type"), action_payload=agent_answer.get("action_payload"), requires_approval=agent_answer.get("requires_approval",False), requires_clarification=agent_answer.get("requires_clarification",False), suggested_actions=suggested, extracted_entities={})
 
-    return response("GENERAL_QUERY", "I can explain a glossary term or answer a predefined research query in demo mode. For current market information, connect the approved data services.", language, **base, suggested_actions=[{"id": "PREDEFINED_RESEARCH", "label": "Browse predefined queries"}])
+    portfolio_reply = _handle_local_portfolio_intent(normalized, folded, language, request.dictionary, base)
+    if portfolio_reply is not None:
+        return portfolio_reply
+
+    side = next((s for word, s in ACTION_WORDS.items() if (re.search(rf"(?<![a-z0-9_]){re.escape(word)}(?![a-z0-9_])", folded) if word.isascii() else word in folded)), None)
+    if side:
+        return response("TRADE_ORDER", "I need an unambiguous stock and whole-share quantity before preparing an order. No order was placed.", language, **base, requires_clarification=True, clarification_question="Which stock and how many whole shares?", action_type="PREPARE_ORDER", extracted_entities={"symbol": resolve_symbol(folded, request.dictionary), "quantity": None, "side": side})
+
+    return response("GENERAL_QUERY", "I could not get a response from the assistant model for that question. Please check the AI provider configuration and try again. Current market claims require retrieved source data.", language, **base, suggested_actions=[{"id": "PREDEFINED_RESEARCH", "label": "Browse predefined queries"}])
 
 @router.post("/api/assistant/message")
 def assistant_message(payload: AssistantMessageRequest, http_request: Request):

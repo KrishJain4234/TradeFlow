@@ -7,7 +7,9 @@ import {
   Building2,
   CheckCircle2,
   ChevronRight,
+  Clock,
   Compass,
+  Globe2,
   GraduationCap,
   Layers,
   Mic,
@@ -15,11 +17,20 @@ import {
   Sparkles,
   TrendingUp,
 } from 'lucide-react'
-import { INDUSTRIES, LESSONS, TRACKS, type IndustryPlaybook, type Lesson, type TrackId } from './learnData'
+import {
+  GLOBAL_EXCHANGES,
+  INDUSTRIES,
+  LESSONS,
+  TRACKS,
+  type GlobalExchangePlaybook,
+  type IndustryPlaybook,
+  type Lesson,
+  type TrackId,
+} from './learnData'
 
 const PROGRESS_STORAGE_KEY = 'tradeflow-learn-completed'
 
-type ViewFocus = 'all' | TrackId | 'industries'
+type ViewFocus = 'all' | TrackId | 'industries' | 'global'
 
 interface LearnPageProps {
   onAskVoice: (prompt?: string) => void
@@ -31,6 +42,7 @@ export default function LearnPage({ onAskVoice, onBackHome }: LearnPageProps) {
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedLessonId, setSelectedLessonId] = useState<string>(LESSONS[0].id)
   const [selectedIndustryId, setSelectedIndustryId] = useState<string>('banking')
+  const [selectedExchangeId, setSelectedExchangeId] = useState<string>('india-nse-bse')
   const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({})
   const [completedIds, setCompletedIds] = useState<string[]>(() => {
     try {
@@ -97,6 +109,33 @@ export default function LearnPage({ onAskVoice, onBackHome }: LearnPageProps) {
     )
   }, [filteredIndustries, selectedIndustryId])
 
+  const filteredExchanges = useMemo(() => {
+    if (!normalizedQuery) return GLOBAL_EXCHANGES
+    return GLOBAL_EXCHANGES.filter(
+      (ex) =>
+        ex.country.toLowerCase().includes(normalizedQuery) ||
+        ex.exchangeName.toLowerCase().includes(normalizedQuery) ||
+        ex.shortName.toLowerCase().includes(normalizedQuery) ||
+        ex.benchmarkIndex.toLowerCase().includes(normalizedQuery) ||
+        ex.tagline.toLowerCase().includes(normalizedQuery) ||
+        ex.flagshipStocks.some((s) => s.toLowerCase().includes(normalizedQuery)) ||
+        ex.metrics.some(
+          (m) =>
+            m.name.toLowerCase().includes(normalizedQuery) ||
+            m.shortName.toLowerCase().includes(normalizedQuery) ||
+            m.whatItMeans.toLowerCase().includes(normalizedQuery),
+        ),
+    )
+  }, [normalizedQuery])
+
+  const activeExchange: GlobalExchangePlaybook = useMemo(() => {
+    return (
+      filteredExchanges.find((ex) => ex.id === selectedExchangeId) ||
+      filteredExchanges[0] ||
+      GLOBAL_EXCHANGES[0]
+    )
+  }, [filteredExchanges, selectedExchangeId])
+
   const activeTrackMeta = TRACKS.find((t) => t.id === activeLesson.track) || TRACKS[0]
   const activeLessonIndex = LESSONS.findIndex((l) => l.id === activeLesson.id)
   const nextLesson = activeLessonIndex >= 0 && activeLessonIndex < LESSONS.length - 1 ? LESSONS[activeLessonIndex + 1] : null
@@ -113,7 +152,7 @@ export default function LearnPage({ onAskVoice, onBackHome }: LearnPageProps) {
 
   function handleSelectTrack(track: ViewFocus) {
     setViewFocus(track)
-    if (track !== 'all' && track !== 'industries') {
+    if (track !== 'all' && track !== 'industries' && track !== 'global') {
       const firstInTrack = LESSONS.find((l) => l.track === track)
       if (firstInTrack) setSelectedLessonId(firstInTrack.id)
     }
@@ -126,8 +165,9 @@ export default function LearnPage({ onAskVoice, onBackHome }: LearnPageProps) {
     }
   }
 
-  const showCurriculum = viewFocus !== 'industries'
+  const showCurriculum = viewFocus !== 'industries' && viewFocus !== 'global'
   const showIndustries = viewFocus === 'all' || viewFocus === 'industries'
+  const showGlobal = viewFocus === 'all' || viewFocus === 'global'
 
   return (
     <div className="learn-page">
@@ -167,6 +207,16 @@ export default function LearnPage({ onAskVoice, onBackHome }: LearnPageProps) {
                 }}
               >
                 <Building2 size={18} /> Explore industry playbooks
+              </button>
+              <button
+                className="secondary-button"
+                onClick={() => {
+                  setViewFocus('global')
+                  setSelectedExchangeId('us-nasdaq')
+                  document.getElementById('global-learning')?.scrollIntoView({ behavior: 'smooth' })
+                }}
+              >
+                <Globe2 size={18} /> Global exchanges
               </button>
               {onBackHome && (
                 <button className="secondary-button" onClick={onBackHome}>
@@ -216,17 +266,6 @@ export default function LearnPage({ onAskVoice, onBackHome }: LearnPageProps) {
         </div>
       </section>
 
-      {/* GLOBAL LEARNING SECTION */}
-      <section className="global-learning" id="global-learning">
-        <h2>Global Learning Resources</h2>
-        <p>Explore curated articles, videos, and podcasts to deepen your market knowledge beyond the curriculum.</p>
-        <ul>
-          <li><a href="https://www.investopedia.com" target="_blank" rel="noopener">Investopedia</a></li>
-          <li><a href="https://www.barrons.com" target="_blank" rel="noopener">Barron's</a></li>
-          <li><a href="https://www.coursera.org/learn/financial-markets-global" target="_blank" rel="noopener">Coursera – Financial Markets</a></li>
-        </ul>
-      </section>
-
       {/* FILTER & SEARCH BAR */}
       <section className="learn-toolbar-wrap">
         <div className="learn-toolbar">
@@ -253,6 +292,12 @@ export default function LearnPage({ onAskVoice, onBackHome }: LearnPageProps) {
             >
               <Building2 size={15} /> Industry Playbooks ({INDUSTRIES.length})
             </button>
+            <button
+              className={`learn-pill ${viewFocus === 'global' ? 'active' : ''}`}
+              onClick={() => handleSelectTrack('global')}
+            >
+              <Globe2 size={15} /> Global Exchanges ({GLOBAL_EXCHANGES.length})
+            </button>
           </div>
 
           <div className="learn-search">
@@ -260,7 +305,7 @@ export default function LearnPage({ onAskVoice, onBackHome }: LearnPageProps) {
             <input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search topics or metrics (e.g. split, CASA, P/E, options)…"
+              placeholder="Search topics, metrics, or exchanges (e.g. CASA, NASDAQ, SGX)…"
               aria-label="Search learn topics"
             />
             {searchQuery && (
@@ -555,6 +600,122 @@ export default function LearnPage({ onAskVoice, onBackHome }: LearnPageProps) {
                     </h5>
                     <ul>
                       {activeIndustry.redFlags.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+        </section>
+      )}
+
+      {/* GLOBAL EXCHANGES (COUNTRY-WISE) */}
+      {showGlobal && (
+        <section id="global-learning" className="learn-section learn-industries-section">
+          <div className="section-heading">
+            <div>
+              <span className="section-kicker">GLOBAL MARKETS • COUNTRY-WISE</span>
+              <h2>Top 10 World Stock Exchanges Most Traded by Indian Investors</h2>
+            </div>
+            <button className="text-button" onClick={() => onAskVoice(activeExchange.voicePrompt)}>
+              <Compass size={15} /> Ask AI about {activeExchange.shortName}
+            </button>
+          </div>
+
+          <p className="learn-section-lead">
+            Explore how Indian investors access and evaluate the world’s top 10 equity markets—including IST trading
+            hours, benchmark indices, RBI LRS &amp; tax rules, currency dynamics, and key risks for each country.
+          </p>
+
+          {filteredExchanges.length === 0 ? (
+            <div className="learn-empty">
+              <p>No global exchanges matched “{searchQuery}”.</p>
+            </div>
+          ) : (
+            <>
+              <div className="learn-industry-tabs" role="tablist" aria-label="Global stock exchanges">
+                {filteredExchanges.map((ex) => (
+                  <button
+                    key={ex.id}
+                    className={`learn-industry-tab ${activeExchange.id === ex.id ? 'active' : ''}`}
+                    onClick={() => setSelectedExchangeId(ex.id)}
+                  >
+                    <span className="learn-country-code">{ex.countryCode}</span>
+                    <span>
+                      {ex.country} · {ex.shortName}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="learn-industry-board">
+                <div className="learn-industry-overview">
+                  <div>
+                    <span className="learn-sector-tag">
+                      {activeExchange.country.toUpperCase()} • {activeExchange.currency}
+                    </span>
+                    <h3>{activeExchange.exchangeName}</h3>
+                    <p className="learn-industry-tagline">{activeExchange.tagline}</p>
+                    <div className="learn-industry-examples">
+                      <span>Flagship Stocks:</span>
+                      {activeExchange.flagshipStocks.map((stock) => (
+                        <em key={stock}>{stock}</em>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="learn-valuation-card">
+                    <span>BENCHMARK &amp; IST HOURS</span>
+                    <strong>{activeExchange.benchmarkIndex}</strong>
+                    <div className="learn-exchange-hours">
+                      <Clock size={13} /> {activeExchange.tradingHoursIST}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="learn-how-judged">
+                  <strong>
+                    <Globe2 size={16} /> How Indian investors access {activeExchange.shortName}
+                  </strong>
+                  <p>{activeExchange.howIndianInvestorsAccess}</p>
+                  <p className="learn-exchange-judged">{activeExchange.howMarketIsJudged}</p>
+                </div>
+
+                <h4 className="learn-metrics-heading">Key Exchange Rules, Tax &amp; Market Drivers</h4>
+                <div className="learn-metrics-grid">
+                  {activeExchange.metrics.map((metric) => (
+                    <div className="learn-metric-card" key={metric.name}>
+                      <div className="learn-metric-top">
+                        <strong>{metric.name}</strong>
+                        <span className="learn-benchmark-pill">{metric.benchmarkNote}</span>
+                      </div>
+                      <p className="learn-metric-desc">{metric.whatItMeans}</p>
+                      <div className="learn-metric-why">
+                        <span>Why it matters:</span> {metric.whyItMatters}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="learn-drivers-grid">
+                  <div className="learn-driver-box bull">
+                    <h5>
+                      <TrendingUp size={16} /> Why Indian investors trade {activeExchange.shortName}
+                    </h5>
+                    <ul>
+                      {activeExchange.opportunities.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="learn-driver-box bear">
+                    <h5>
+                      <AlertTriangle size={16} /> Risks, taxes &amp; watch-outs
+                    </h5>
+                    <ul>
+                      {activeExchange.watchOuts.map((item) => (
                         <li key={item}>{item}</li>
                       ))}
                     </ul>

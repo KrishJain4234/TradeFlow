@@ -1,19 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { BookOpen, Headphones, Mic, Pause, Play, RotateCcw, Send, ShieldCheck, Square, X } from 'lucide-react'
+import { Headphones, Mic, Play, Send, Square, TrendingDown, TrendingUp, X } from 'lucide-react'
 import LanguageSelector from './LanguageSelector'
 import {
-  getDefaultLanguageFromVoiceProfile,
-  getMostFrequentLanguage,
+  getLanguageOption,
   getSpeechLocale,
+  getSavedReplyLanguage,
   loadVoiceProfile,
+  normalizeLanguageCode,
   recordSpokenLanguage,
+  recordVoiceQuery,
 } from './languages'
 
 const API = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 type Action = { id: string; label: string }
-type Reply = { intent: string; message: string; response_language?: string; sources?: { label: string; url?: string | null; timestamp?: string | null }[]; suggested_actions?: Action[]; action_payload?: Record<string, unknown> | null; requires_approval?: boolean }
-type Message = { role: 'assistant' | 'user'; text: string; reply?: Reply }
+type Reply = { intent: string; message: string; response_language?: string; ui_action?: string; route_target?: string | null; sources?: { label: string; url?: string | null; timestamp?: string | null }[]; suggested_actions?: Action[]; action_payload?: Record<string, unknown> | null; requires_approval?: boolean }
+type Message = { role: 'assistant' | 'user'; text: string; reply?: Reply; orderPlaced?: boolean }
 type RecognitionResult = { 0: { transcript: string } }
 type RecognitionEvent = Event & { results: ArrayLike<RecognitionResult> }
 type Recognition = { lang: string; continuous: boolean; interimResults: boolean; onresult: ((event: RecognitionEvent) => void) | null; onerror: ((event: Event) => void) | null; onend: (() => void) | null; start: () => void; stop: () => void }
@@ -21,33 +23,73 @@ type RecognitionConstructor = new () => Recognition
 type WisprCapture = { stream: MediaStream; context: AudioContext; source: MediaStreamAudioSourceNode; processor: ScriptProcessorNode; silentGain: GainNode; chunks: Float32Array[]; lastSpeechAt: number }
 declare global { interface Window { SpeechRecognition?: RecognitionConstructor; webkitSpeechRecognition?: RecognitionConstructor } }
 
-const PRESETS = ['Company overview of Infosys', 'Explain key financial ratios', 'Recent announcements for TCS', 'IT sector summary', 'Weekly price movement for Reliance']
+function fmtRs(n: number) {
+  if (n >= 1e7) return `₹${(n / 1e7).toFixed(2)}Cr`
+  if (n >= 1e5) return `₹${(n / 1e5).toFixed(2)}L`
+  if (n >= 1e3) return `₹${(n / 1e3).toFixed(2)}K`
+  return `₹${n.toFixed(2)}`
+}
 
-export default function VoiceAssistant({ onClose, initialPrompt = '' }: { onClose: () => void; initialPrompt?: string }) {
-  const [voiceProfile, setVoiceProfile] = useState(() => loadVoiceProfile())
-  const [language, setLanguage] = useState(() => getDefaultLanguageFromVoiceProfile())
-  const [dictionary, setDictionary] = useState<Record<string,string>>(() => { try { return JSON.parse(localStorage.getItem('tradeflow-dictionary') || '{}') } catch { return {} } })
-  const [messages, setMessages] = useState<Message[]>([{ role: 'assistant', text: 'Ask a market question, explore a research shortcut, or ask me to explain a financial term. Demo answers are labeled and are not live market data.' }])
+function PortfolioSummaryCard({ reply }: { reply: Reply }) {
+  const payload = reply.action_payload as Record<string, unknown> | null
+  if (!payload) return null
+  const pnl = Number(payload.pnl ?? 0)
+  const pnlPct = Number(payload.pnl_pct ?? 0)
+  const isGain = pnl >= 0
+  return (
+    <div className="tfai-portfolio-card">
+      <div className="tfai-pc-row">
+        <span className="tfai-pc-label">Updated holding</span>
+        <strong className="tfai-pc-symbol">{String(payload.symbol ?? '')}</strong>
+      </div>
+      {payload.units != null && (
+        <div className="tfai-pc-grid">
+          <span>Units</span><span>{String(payload.units)}</span>
+          <span>Avg Price</span><span>₹{Number(payload.avg_price ?? 0).toLocaleString('en-IN')}</span>
+          <span>Market Price</span><span>₹{Number(payload.market_price ?? 0).toLocaleString('en-IN')}</span>
+          <span>P&amp;L</span>
+          <span className={isGain ? 'tfai-pc-gain' : 'tfai-pc-loss'}>
+            {isGain ? <TrendingUp size={11} /> : <TrendingDown size={11} />}
+            {fmtRs(Math.abs(pnl))} ({isGain ? '+' : '-'}{Math.abs(pnlPct).toFixed(2)}%)
+          </span>
+        </div>
+      )}
+      <small className="tfai-pc-note">Portfolio updated</small>
+    </div>
+  )
+}
+
+export default function VoiceAssistant({ onClose, initialPrompt = '', onNavigate, onPortfolioUpdate }: {
+  onClose: () => void
+  initialPrompt?: string
+  onNavigate?: (routeTarget: string) => void
+  onPortfolioUpdate?: () => void
+}) {
+  const [, setVoiceProfile] = useState(() => loadVoiceProfile())
+  const [language, setLanguage] = useState(() => getSavedReplyLanguage())
+  const [inputLanguage, setInputLanguage] = useState(() => {
+    const saved = localStorage.getItem('tradeflow-input-language')
+    return ['auto', 'en', 'hi', 'kn', 'mr', 'gu', 'ta'].includes(saved || '') ? saved! : 'auto'
+  })
+  const [detectedInputLanguage, setDetectedInputLanguage] = useState<string | null>(null)
+  const [browserSpeechFallback, setBrowserSpeechFallback] = useState(false)
+  const [dictionary] = useState<Record<string,string>>(() => { try { return JSON.parse(localStorage.getItem('tradeflow-dictionary') || '{}') } catch { return {} } })
+  const [messages, setMessages] = useState<Message[]>([{ role: 'assistant', text: 'Ask about your portfolio, search market news, or say "open screener" to navigate. Try: "How is my portfolio doing?" or "Add 5 shares of TCS at ₹4200".' }])
   const [value, setValue] = useState(initialPrompt)
   const [transcript, setTranscript] = useState('')
   const [notice, setNotice] = useState('')
   const [listening, setListening] = useState(false)
   const [handsFree, setHandsFree] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [term, setTerm] = useState('P/E ratio')
-  const [explanation, setExplanation] = useState<{term:string;definition:string;example:string;response_language?:string} | null>(null)
-  const [alias, setAlias] = useState('')
-  const [ticker, setTicker] = useState('')
+  const [placingOrder, setPlacingOrder] = useState(false)
   const rec = useRef<Recognition | null>(null)
   const capture = useRef<WisprCapture | null>(null)
   const silence = useRef<number | undefined>(undefined)
   const handsFreeRef = useRef(false)
   const fromVoice = useRef(false)
-  const wisprRecorded = useRef(false)
   const forceBrowserVoice = useRef(false)
-  const mostSpokenLanguage = getMostFrequentLanguage(voiceProfile)
-
-  useEffect(() => { localStorage.setItem('tradeflow-language', language) }, [language])
+  useEffect(() => { localStorage.setItem('tradeflow-reply-language', language) }, [language])
+  useEffect(() => { localStorage.setItem('tradeflow-input-language', inputLanguage) }, [inputLanguage])
   useEffect(() => { localStorage.setItem('tradeflow-dictionary', JSON.stringify(dictionary)) }, [dictionary])
   useEffect(() => { handsFreeRef.current = handsFree }, [handsFree])
   useEffect(() => () => { window.clearTimeout(silence.current); rec.current?.stop(); if (capture.current) { capture.current.stream.getTracks().forEach(track=>track.stop()); void capture.current.context.close() }; window.speechSynthesis?.cancel() }, [])
@@ -71,20 +113,24 @@ export default function VoiceAssistant({ onClose, initialPrompt = '' }: { onClos
     window.speechSynthesis.speak(utterance)
   }
 
-  async function send(raw = value) {
+  async function send(raw = value, transcriptLanguage?: string) {
     const prompt = raw.trim()
     if (!prompt || busy) return
     setValue(''); setBusy(true); setNotice(''); setMessages(current => [...current, {role:'user', text:prompt}])
     const inputMethod = fromVoice.current ? 'speech' : 'typed'; fromVoice.current = false
-    if (inputMethod === 'speech') {
-      if (!wisprRecorded.current) setVoiceProfile(recordSpokenLanguage(language))
-      wisprRecorded.current = false
-    }
+    const requestLanguage = transcriptLanguage || (inputMethod === 'speech' ? detectedInputLanguage || (inputLanguage === 'auto' ? undefined : inputLanguage) : undefined) || language
+    setVoiceProfile(recordVoiceQuery(prompt))
     try {
-      const result = await fetch(`${API}/api/assistant`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text:prompt, language, dictionary, input_method:inputMethod}) })
+      const result = await fetch(`${API}/api/assistant`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text:prompt, language:requestLanguage, dictionary, input_method:inputMethod}) })
       if (!result.ok) throw new Error('Assistant API error')
       const reply = await result.json() as Reply
       setMessages(current => [...current, {role:'assistant', text:reply.message, reply}])
+      if (reply.ui_action === 'NAVIGATE' && reply.route_target) {
+        onNavigate?.(reply.route_target)
+      }
+      if (reply.ui_action === 'PORTFOLIO_UPDATED') {
+        onPortfolioUpdate?.()
+      }
       if (handsFreeRef.current) speak(reply.message, reply.response_language || 'en')
     } catch {
       setMessages(current => [...current, {role:'assistant', text:'The local assistant service is unavailable. Start the FastAPI service or use typed input after it is running.'}])
@@ -94,10 +140,60 @@ export default function VoiceAssistant({ onClose, initialPrompt = '' }: { onClos
     }
   }
 
+  async function placeOrder(payload: Record<string, unknown>, messageIndex: number) {
+    if (placingOrder) return
+    const symbol = String(payload.symbol ?? '').trim().toUpperCase()
+    const side = String(payload.side ?? '').trim().toUpperCase()
+    const quantity = Number(payload.quantity ?? 0)
+    const orderType = String(payload.order_type ?? 'MARKET').trim().toUpperCase()
+    if (!symbol || !side || !Number.isInteger(quantity) || quantity < 1) {
+      setNotice('Invalid order details. Please restate the symbol, side, and quantity.')
+      return
+    }
+    setPlacingOrder(true)
+    setNotice('')
+    try {
+      const response = await fetch(`${API}/api/portfolio/voice/order`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ symbol, side, quantity, order_type: orderType }),
+      })
+      const data = await response.json() as {
+        detail?: string
+        side?: string
+        symbol?: string
+        quantity?: number
+        execution_price?: number
+        holding?: Record<string, unknown>
+      }
+      if (!response.ok) {
+        setNotice(data.detail || 'Could not place order.')
+        return
+      }
+      const confirmText = `Order placed: ${data.side ?? side} ${data.quantity ?? quantity} ${data.symbol ?? symbol} at ₹${Number(data.execution_price ?? 0).toLocaleString('en-IN')}. Your portfolio has been updated.`
+      const confirmReply: Reply = {
+        intent: 'ORDER_PLACED',
+        message: confirmText,
+        ui_action: 'PORTFOLIO_UPDATED',
+        action_payload: data.holding ?? { symbol },
+        suggested_actions: [{ id: 'OPEN_PORTFOLIO', label: 'View portfolio' }],
+      }
+      setMessages(current => [
+        ...current.map((msg, idx) => (idx === messageIndex ? { ...msg, orderPlaced: true } : msg)),
+        { role: 'assistant', text: confirmText, reply: confirmReply },
+      ])
+      onPortfolioUpdate?.()
+    } catch {
+      setNotice('Unable to reach the order service. Ensure the backend is running.')
+    } finally {
+      setPlacingOrder(false)
+    }
+  }
+
   function startVoice() {
     if(forceBrowserVoice.current){startBrowserVoice();return}
     void fetch(`${API}/api/health`).then(result => result.json()).then(status => {
-      if (status.voice?.wispr) void startWisprRecording()
+      if (status.voice?.local_whisper || status.voice?.sarvam_stt || status.voice?.sarvam || status.voice?.wispr) void startWisprRecording()
       else startBrowserVoice()
     }).catch(() => startBrowserVoice())
   }
@@ -122,7 +218,7 @@ export default function VoiceAssistant({ onClose, initialPrompt = '' }: { onClos
         if (session.chunks.length > 5500) stopVoice()
       }
       source.connect(processor); processor.connect(silentGain); silentGain.connect(context.destination)
-      capture.current = session; setTranscript(''); setValue(''); setNotice('Wispr Flow is listening. Audio is sent to the configured provider after you stop.'); setListening(true)
+      capture.current = session; setTranscript(''); setValue(''); setDetectedInputLanguage(null); setBrowserSpeechFallback(false); setNotice(inputLanguage === 'auto' ? 'Listening. Sarvam will detect the input language, then local Whisper will transcribe it.' : `Listening in ${getLanguageOption(inputLanguage).name}.`); setListening(true)
     } catch { setNotice('Microphone access failed. Use browser speech or type your question.'); setListening(false) }
   }
 
@@ -143,18 +239,20 @@ export default function VoiceAssistant({ onClose, initialPrompt = '' }: { onClos
       session.processor.disconnect();session.source.disconnect();session.silentGain.disconnect();session.stream.getTracks().forEach(track=>track.stop());
       const audio=encodeWav(session.chunks,session.context.sampleRate);await session.context.close()
       if (audio.length < 100) {setNotice('No speech was captured. Type your question or try speaking again.');return}
-      setNotice('Transcribing with Wispr Flow…')
-      const result=await fetch(`${API}/api/voice/wispr/transcribe`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({audio,language,dictionary})})
-      if(!result.ok) throw new Error('Wispr transcription is unavailable')
-      const data=await result.json() as {text:string;language?:string}
-      setTranscript(data.text);setValue(data.text);fromVoice.current=true;setNotice(data.text?'Wispr transcript ready. Review or edit before sending.':'No speech was recognized; please try again.')
+      setNotice('Transcribing speech…')
+      const result=await fetch(`${API}/api/voice/transcribe`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({audio,language:inputLanguage,dictionary})})
+      if(!result.ok) throw new Error('Voice transcription is unavailable')
+      const data=await result.json() as {text:string;language?:string;provider?:string}
+      const detectedLanguage = normalizeLanguageCode(data.language)
+      setDetectedInputLanguage(detectedLanguage)
+      setBrowserSpeechFallback(false)
+      setTranscript(data.text);setValue(data.text);fromVoice.current=true;setNotice(data.text?`Transcript ready${detectedLanguage ? ` · ${getLanguageOption(detectedLanguage).name} detected` : ''} (${data.provider || 'voice'}). Review or edit before sending.`:'No speech was recognized; please try again.')
       if (data.text) {
-        setVoiceProfile(recordSpokenLanguage(data.language || language))
-        wisprRecorded.current = true
+        if (detectedLanguage) setVoiceProfile(recordSpokenLanguage(detectedLanguage))
       }
-      if(data.text&&handsFreeRef.current) await send(data.text)
+      if(data.text&&handsFreeRef.current) await send(data.text, detectedLanguage || (inputLanguage === 'auto' ? undefined : inputLanguage))
     } catch {
-      setNotice('Wispr Flow could not transcribe this recording. Trying browser speech recognition is available from the microphone button.')
+      setNotice('Server speech transcription failed. Falling back to browser speech recognition.')
       forceBrowserVoice.current=true
       if(handsFreeRef.current) setHandsFree(false)
       if(window.SpeechRecognition||window.webkitSpeechRecognition) startBrowserVoice()
@@ -166,17 +264,18 @@ export default function VoiceAssistant({ onClose, initialPrompt = '' }: { onClos
     if (!Constructor) { setHandsFree(false); handsFreeRef.current = false; setNotice('This browser does not support speech recognition. Type your question instead.'); return }
     try {
       const instance = new Constructor()
-      instance.lang = getSpeechLocale(language)
+      // Web Speech has no reliable auto-detection, so honor a manual input-language choice.
+      instance.lang = inputLanguage === 'auto' ? (navigator.language || '') : getSpeechLocale(inputLanguage)
       instance.continuous = true; instance.interimResults = true
       instance.onresult = event => {
         const words = Array.from({length:event.results.length}, (_,i) => event.results[i][0].transcript).join(' ').trim()
         setTranscript(words); setValue(words); fromVoice.current = true
         window.clearTimeout(silence.current)
-        silence.current = window.setTimeout(() => { stopVoice(); if (handsFreeRef.current) void send(words); else setNotice('Listening stopped after five seconds of silence. Review the transcript before sending.') }, 5000)
+        silence.current = window.setTimeout(() => { stopVoice(); if (handsFreeRef.current) void send(words, inputLanguage === 'auto' ? undefined : inputLanguage); else setNotice('Listening stopped after five seconds of silence. Review the transcript before sending.') }, 5000)
       }
       instance.onerror = () => { setNotice('Speech input failed. Edit the transcript or type your question.'); stopVoice() }
       instance.onend = () => { setListening(false); rec.current = null }
-      rec.current = instance; setTranscript(''); setNotice('Listening. Recording stops after five seconds of silence.'); setListening(true); instance.start()
+      rec.current = instance; setTranscript(''); setDetectedInputLanguage(null); setBrowserSpeechFallback(true); setNotice(inputLanguage === 'auto' ? 'Listening with your browser’s default language. Automatic detection uses Sarvam when server transcription is available.' : `Listening with your browser in ${getLanguageOption(inputLanguage).name}.`); setListening(true); instance.start()
     } catch { setNotice('Microphone permission or speech recognition is unavailable. Type your question instead.'); setListening(false) }
   }
 
@@ -186,39 +285,54 @@ export default function VoiceAssistant({ onClose, initialPrompt = '' }: { onClos
     rec.current?.stop();rec.current=null;setListening(false)
   }
 
-  async function explain() {
-    try {
-      const result = await fetch(`${API}/api/education/explain`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({term,language})})
-      if (!result.ok) throw new Error()
-      setExplanation(await result.json())
-    } catch { setNotice('The local glossary service is unavailable. Start the backend and try again.') }
-  }
-
-  function addAlias(event: FormEvent) { event.preventDefault(); if (!alias.trim() || !ticker.trim()) return; setDictionary(current => ({...current,[alias.trim()]:ticker.trim().toUpperCase()})); setAlias(''); setTicker('') }
-
-  return <div className="voice-overlay" onClick={onClose}><section className="voice-panel tfai-panel" onClick={event => event.stopPropagation()} aria-label="TradeFlow AI and voice assistant">
-    <div className="voice-panel-top"><div><span className="section-kicker">TRADEFLOW AI · DEMO MODE</span><h3>What would you like to know?</h3></div><button className="icon-button" onClick={onClose} aria-label="Close assistant"><X size={18}/></button></div>
-    <div className="tfai-controls"><div className="tfai-lang-field"><span>Reply language</span><LanguageSelector value={language} mostSpokenLanguage={mostSpokenLanguage} onChange={setLanguage} /></div><button className={handsFree?'tfai-on':''} onClick={() => {const next=!handsFree;setHandsFree(next);if(next)startVoice();else{handsFreeRef.current=false;stopVoice();window.speechSynthesis?.cancel()}}}><Headphones size={15}/> Hands-free {handsFree?'on':'off'}</button></div>
+  return <div className="voice-overlay"><section className="voice-panel tfai-panel" aria-label="TradeFlow AI and voice assistant">
+    <div className="voice-panel-top"><div><span className="section-kicker">TRADEFLOW AI</span><h3>What would you like to know?</h3></div><button className="icon-button" onClick={onClose} aria-label="Close assistant"><X size={18}/></button></div>
+    <div className="tfai-controls">
+      <div className="tfai-lang-field"><span>Reply language</span><LanguageSelector value={language} onChange={setLanguage} /></div>
+      <label className="tfai-lang-field tfai-input-language"><span>Voice input</span><select aria-label="Voice input language" value={inputLanguage} onChange={event => setInputLanguage(event.target.value)} disabled={listening}><option value="auto">Auto-detect</option><option value="en">English</option><option value="hi">Hindi</option><option value="kn">Kannada</option><option value="mr">Marathi</option><option value="gu">Gujarati</option><option value="ta">Tamil</option></select><small>{detectedInputLanguage ? `${getLanguageOption(detectedInputLanguage).name} detected` : browserSpeechFallback ? 'Browser speech fallback' : inputLanguage === 'auto' ? 'Sarvam detection → local Whisper' : 'Language hint for transcription'}</small></label>
+      <label className="tfai-toggle-label" aria-label="Toggle hands-free mode">
+        <Headphones size={15} />
+        <span>Hands-free</span>
+        <button type="button" role="switch" aria-checked={handsFree} className={'tfai-toggle' + (handsFree ? ' tfai-toggle-on' : '')} onClick={() => {const next=!handsFree;setHandsFree(next);if(next)startVoice();else{handsFreeRef.current=false;stopVoice();window.speechSynthesis?.cancel()}}}>
+          <span className="tfai-toggle-thumb" />
+        </button>
+      </label>
+    </div>
     <div className="tfai-messages" aria-live="polite">
       {messages.map((message,index) => (
-        <article className={`tfai-message ${message.role}`} key={`${index}-${message.text.slice(0,12)}`}>
+        <article className={'tfai-message ' + message.role} key={index + '-' + message.text.slice(0,12)}>
           <b>{message.role==='assistant'?'TRADEFLOW':'YOU'}{message.reply?.intent&&<span> · {message.reply.intent.replaceAll('_',' ')}</span>}</b>
           <p>{message.text}</p>
-          {message.reply?.action_payload&&<small className="tfai-preview">Reviewable order preview · {String(message.reply.action_payload.side)} {String(message.reply.action_payload.quantity)} {String(message.reply.action_payload.symbol)} · not submitted</small>}
-          {message.reply?.sources?.map((source,i)=><small className="tfai-source" key={i}>Source: {source.label}{source.timestamp?` · ${source.timestamp}`:''}</small>)}
+          {message.reply?.ui_action === 'PORTFOLIO_UPDATED' && message.reply.action_payload && (
+            <PortfolioSummaryCard reply={message.reply} />
+          )}
+          {message.reply?.action_payload && message.reply.ui_action !== 'PORTFOLIO_UPDATED' && (message.reply.action_payload as Record<string,unknown>).side != null && (
+            <small className="tfai-preview">Order preview · {String((message.reply.action_payload as Record<string,unknown>).side)} {String((message.reply.action_payload as Record<string,unknown>).quantity)} {String((message.reply.action_payload as Record<string,unknown>).symbol)} · {message.orderPlaced ? 'placed' : 'ready to confirm'}</small>
+          )}
+          {message.reply?.sources?.map((source,i)=><small className="tfai-source" key={i}>Source: {source.label}{source.timestamp ? ' · ' + source.timestamp : ''}</small>)}
           {message.role==='assistant' && <>
-            {message.reply?.suggested_actions?.map(action=><button key={action.id} className="tfai-action" onClick={() => setNotice(action.id==='REVIEW_ORDER'?'Review the order details above. No order is sent or approved in this demo.':`“${action.label}” is available as a suggestion; this demo stays on the current screen.`)}>{action.label}</button>)}
+            {message.reply?.suggested_actions?.map(action=><button key={action.id} className="tfai-action" disabled={action.id === 'REVIEW_ORDER' && (Boolean(message.orderPlaced) || placingOrder)} onClick={() => {
+              if (action.id === 'OPEN_PORTFOLIO') { onNavigate?.('/portfolio'); onClose(); return }
+              if (action.id === 'REVIEW_ORDER' && message.reply?.action_payload) {
+                void placeOrder(message.reply.action_payload, index)
+                return
+              }
+              setNotice('"' + action.label + '" is available as a suggestion.')
+            }}>{action.id === 'REVIEW_ORDER' && message.orderPlaced ? 'Order placed' : action.label}</button>)}
             <button className="tfai-listen" onClick={() => speak(message.text,message.reply?.response_language||'en')}><Play size={12}/> Listen</button>
           </>}
         </article>
       ))}
       {busy&&<div className="tfai-status">Thinking…</div>}
     </div>
-    {transcript&&listening&&<div className="tfai-status"><Mic size={13}/> Transcript: “{transcript}”</div>}{notice&&<div className="tfai-notice" role="status">{notice}</div>}
-    <form className="tfai-composer" onSubmit={(event:FormEvent)=>{event.preventDefault();void send()}}><button type="button" className={listening?'tfai-recording':''} aria-label={listening?'Stop listening':'Start voice input'} onClick={()=>listening?stopVoice():startVoice()}>{listening?<Square size={16}/>:<Mic size={17}/>}</button><input value={value} onChange={event=>{setValue(event.target.value);fromVoice.current=false}} placeholder="Type or speak a question…" aria-label="Ask TradeFlow"/><button type="submit" disabled={!value.trim()||busy} aria-label="Send question"><Send size={15}/></button></form>
-    <div className="tfai-lower"><section><b>Research shortcuts</b><div className="tfai-preset-list">{PRESETS.map(prompt=><button key={prompt} onClick={()=>void send(prompt)}>{prompt} ↗</button>)}</div></section>
-    <div className="tfai-tools"><section><b><BookOpen size={14}/> Explain a term</b><form onSubmit={(event:FormEvent)=>{event.preventDefault();void explain()}}><input value={term} onChange={event=>setTerm(event.target.value)} aria-label="Financial term"/><button type="submit">Explain</button></form>{explanation&&<div className="tfai-explanation"><button className="tfai-close" aria-label="Close explanation" onClick={()=>setExplanation(null)}><X size={13}/></button><strong>{explanation.term}</strong><p>{explanation.definition}</p><small>Example</small><p>{explanation.example}</p><div><button onClick={()=>speak(`${explanation.definition} ${explanation.example}`,explanation.response_language||'en')}><Play size={12}/> Listen</button><button onClick={()=>window.speechSynthesis?.pause()}><Pause size={12}/> Pause</button><button onClick={()=>window.speechSynthesis?.resume()}><Play size={12}/> Resume</button><button onClick={()=>{window.speechSynthesis?.cancel();speak(`${explanation.definition} ${explanation.example}`,explanation.response_language||'en')}}><RotateCcw size={12}/> Replay</button></div></div>}</section>
-    <section><b><ShieldCheck size={14}/> Personal stock aliases</b><form className="tfai-alias-form" onSubmit={addAlias}><input placeholder="Nickname" value={alias} onChange={event=>setAlias(event.target.value)} aria-label="Stock nickname"/><input placeholder="Ticker" value={ticker} onChange={event=>setTicker(event.target.value)} aria-label="Ticker symbol"/><button type="submit">+</button></form><div className="tfai-aliases">{Object.entries(dictionary).map(([name,symbol])=><span key={name}>{name} → {symbol}<button aria-label={`Remove ${name}`} onClick={()=>setDictionary(current=>{const next={...current};delete next[name];return next})}><X size={11}/></button></span>)}</div></section></div></div>
-    <footer className="tfai-safety">Demo knowledge is not live data. The assistant can prepare an order preview but never submits an order.</footer>
+    {transcript&&listening&&<div className="tfai-status"><Mic size={13}/> Transcript: “{transcript}”</div>}
+    {notice&&<div className="tfai-notice" role="status">{notice}</div>}
+    <div className="tfai-quick-prompts">
+      {['How is my portfolio?','Best stock?','Total P&L?','Add 5 TCS at 4200','Remove WIPRO'].map(q => (
+        <button key={q} className="tfai-quick-btn" onClick={() => { setValue(q); void send(q) }}>{q}</button>
+      ))}
+    </div>
+    <form className="tfai-composer" onSubmit={(event:FormEvent)=>{event.preventDefault();void send()}}><button type="button" className={listening?'tfai-recording':''} aria-label={listening?'Stop listening':'Start voice input'} onClick={()=>listening?stopVoice():startVoice()}>{listening?<Square size={16}/>:<Mic size={17}/>}</button><input value={value} onChange={event=>{setValue(event.target.value);fromVoice.current=false}} placeholder="Ask about portfolio, markets, or navigate…" aria-label="Ask TradeFlow"/><button type="submit" disabled={!value.trim()||busy} aria-label="Send question"><Send size={15}/></button></form>
+    <footer className="tfai-safety">Orders update your portfolio immediately. AI responses are for education only.</footer>
   </section></div>
 }

@@ -24,9 +24,9 @@ The repository has one frontend: the root React/Vite application in `src/`, buil
 | FR-04 Research | Local predefined research answers, Anthropic tool-use adapter, Yahoo Finance prototype quote/profile/news adapters, seeded stock information and history. | Partial. Provider credentials and network are required for live retrieval. Seeded and cached prices must be treated as demo/delayed data; no exchange-authoritative feed is connected. |
 | FR-05 Order preparation | AI may return an order preview payload. Platform order APIs validate symbols, holdings/balance, compute charges using `Decimal`, create approval-bound previews, and process simulated fills after approval. | Partial integration. The AI tool does not create the platform order record itself. No real broker/exchange submission exists. |
 | FR-06 Alerts/rules | Persistent above/below rule APIs, pause/resume/delete endpoints, periodic in-process evaluator, notifications, and expiry handling. | Partial. Rule management has no screen in the frontend. Rules do not automatically prepare or submit orders; external live price monitoring is not production-grade. |
-| FR-07 Portfolio | Demo portfolio view and deterministic `Decimal` calculations for balances, holdings, valuation, P/L, allocation, and top holdings; authenticated portfolio API. | Partial. The view uses sample data and is not connected to the portfolio API; the AI portfolio tool is not connected. |
+| FR-07 Portfolio | Demo portfolio view and deterministic `Decimal` calculations for balances, holdings, valuation, P/L, allocation, and top holdings; holdings default to alphabetical order with search, sort, and sector filters; authenticated portfolio API. | Partial. The view uses sample data and is not connected to the portfolio API; the AI portfolio tool is not connected. |
 | FR-08 Explain terms | Local glossary endpoint and popup in the voice panel; Sarvam, Windows SAPI, and browser speech fallback chain. | Partial. Explanations use the local glossary; contextual term links are not integrated throughout the dashboard. |
-| FR-09 Broker console | Broker-scoped client/request APIs, approval and rejection endpoints. | Backend prototype only. There is no broker-console page; workflows use demo client data and simulated approvals. |
+| FR-09 Broker console | Separate broker-role login, demo broker workspace, linked-client dashboard, request history, approval queue, approve/reject controls, and broker-scoped APIs. | Demo implementation. It uses seeded broker clients and simulated approvals; production broker connectivity and regulated mandates are not included. |
 | FR-10 Notifications/activity | Persisted notifications, mark-read endpoint, audit event feed, and hash-chain verification endpoint. | Backend implemented; there is no complete activity/audit history UI and not all event types are present. |
 | FR-11 Settings/security | Registration/login/logout, expiring server-side sessions, Argon2 password hashing, HttpOnly session cookie, CSRF token checks, role and user scoping, audit events. | Partial. No full settings screen, MFA/step-up flow, TLS deployment, managed secrets, or production security review is included. |
 | Stock detail and safe navigation | Stock quote/history APIs and structured assistant fields for UI actions/suggestions. | Partial. A dedicated connected stock-detail page, allowlisted route handling, and order/conversation restoration across navigation are not completed. |
@@ -80,7 +80,7 @@ The no-key glossary contains P/E ratio, EPS, market capitalisation, dividend yie
 3. **Speech output:** Sarvam TTS, then Windows SAPI, then browser SpeechSynthesis. The user still sees the text if playback is unavailable.
 4. **Hands-free:** the root prototype can listen and speak in a conversation loop. It does not establish identity or complete order approval through speech.
 
-Supported language codes are `en`, `hi`, `kn`, `mr`, `gu`, and `ta`. The browser nickname/ticker dictionary is vocabulary input only and is not an identity credential.
+The reply-language picker searches India's 22 Constitutionally scheduled languages. English remains available as the default fallback for the demo, while browser speech and provider support vary by language. The browser nickname/ticker dictionary is vocabulary input only and is not an identity credential.
 
 ### AI safety constraints
 
@@ -102,7 +102,7 @@ Supported language codes are `en`, `hi`, `kn`, `mr`, `gu`, and `ta`. The browser
 | Financial calculations | Python `Decimal`, PostgreSQL `NUMERIC(18,2)`, simulated ledger |
 | AI | Anthropic Messages API tool use (optional) and deterministic Demo Mode |
 | Speech/translation | Wispr Flow REST, Sarvam REST, Windows SAPI, browser Web Speech APIs |
-| Market data | Seeded demo database; optional yfinance prototype lookup and Yahoo Finance research adapters |
+| Market data | yFinance quote adapter for Stocks/Screener pages, seeded fallback data, and an Upstox-ready provider boundary |
 | Runtime | Docker Compose for PostgreSQL, API, and the single frontend |
 
 RabbitMQ/Celery and Kafka are described in the PRD as later options; they are not configured in this repository. An outbox model exists, but a durable event publisher/consumer pipeline is not implemented. PostgreSQL is the source of truth for the platform's financial state.
@@ -153,6 +153,7 @@ The FastAPI app is defined in `backend/app/main.py`. The platform routers and AI
 | POST | `/api/auth/logout` | Revoke session and clear cookies |
 | GET | `/api/auth/me` | Current authenticated user |
 | GET | `/api/market/indices` | Demo index values |
+| GET | `/api/market/live?symbols=RELIANCE,TCS,INFY` | Read-only quote adapter for Stocks/Screener pages |
 | GET | `/api/market/stocks` | List seeded stock quotes |
 | GET | `/api/market/stocks/{symbol}` | Stock details and quote envelope |
 | GET | `/api/market/stocks/{symbol}/history?range=1D\|1W\|1M\|6M\|1Y` | Stock candles |
@@ -170,6 +171,7 @@ The FastAPI app is defined in `backend/app/main.py`. The platform routers and AI
 | GET | `/api/broker/requests` | Broker approval queue/history |
 | POST | `/api/broker/requests/{order_id}/approve` | Broker approval |
 | POST | `/api/broker/requests/{order_id}/reject` | Broker rejection |
+| POST | `/api/broker/auth/login` | Dedicated broker-role login for the demo broker workspace |
 | GET | `/api/notifications` | Current user's notifications |
 | POST | `/api/notifications/{notif_id}/read` | Mark notification read |
 | GET | `/api/audit` | Current user's permitted audit history |
@@ -215,7 +217,10 @@ Copy `.env.example` to `.env` for local configuration. Docker Compose reads this
 | `SECRET_KEY` | Application/session security configuration | Replace for any shared deployment |
 | `SESSION_COOKIE_NAME` | Session cookie name | `tradeflow_session` |
 | `CORS_ORIGINS` | Allowed frontend origins | Local Vite ports |
-| `ENABLE_YFINANCE` | Enable optional platform quote lookups | `false` by default |
+| `ENABLE_YFINANCE` | Enable optional platform quote lookups | `true` by default |
+| `MARKET_DATA_PROVIDER` | Provider selection boundary for market pages | `yfinance` |
+| `UPSTOX_ACCESS_TOKEN` | Future Upstox read-only access token | Empty until approved |
+| `UPSTOX_API_BASE_URL` | Future Upstox API base URL | `https://api.upstox.com/v2` |
 | `ANTHROPIC_API_KEY` | Enable the Anthropic tool-use agent | Empty means Demo Mode |
 | `ANTHROPIC_MODEL` | Anthropic model selection | Read by AI adapter; provider account must support it |
 | `SARVAM_API_KEY` | Translation and speech provider | Empty means speech/translation fallbacks |

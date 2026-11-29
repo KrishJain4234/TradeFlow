@@ -25,7 +25,10 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql://tradeflow:tradeflow@postgres:5432/tradeflow}
       SECRET_KEY: ${SECRET_KEY:-dev-secret-key-change-in-production-tradeflow-2026}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
-      ENABLE_YFINANCE: ${ENABLE_YFINANCE:-false}
+      ENABLE_YFINANCE: ${ENABLE_YFINANCE:-true}
+      POLLINATIONS_API_KEY: ${POLLINATIONS_API_KEY:-}
+      POLLINATIONS_MODEL: ${POLLINATIONS_MODEL:-openai/gpt-5.4-nano}
+      POLLINATIONS_BASE_URL: ${POLLINATIONS_BASE_URL:-https://gen.pollinations.ai/v1}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
       WISPR_API_KEY: ${WISPR_API_KEY:-}
@@ -37,6 +40,8 @@ services:
         condition: service_healthy
     volumes:
       - ./backend:/app
+      - ./src/merged:/app/models/merged:ro
+      - ./src/adapter:/app/models/adapter:ro
 
   frontend:
     build:
