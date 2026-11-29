@@ -199,8 +199,7 @@ def _openai_tools() -> list[dict[str, Any]]:
 
 
 def run_agent(prompt: str, language: str, dictionary: dict[str, str]) -> dict[str, Any] | None:
-    key = providers.get_pollinations_key()
-    if not key:
+    if not providers._pollinations_enabled():
         return None
     try:
         base_url = providers.get_pollinations_base_url()
