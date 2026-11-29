@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     UPSTOX_API_BASE_URL: str = "https://api.upstox.com/v2"
 
     ANTHROPIC_API_KEY: str = ""
+    ANTHROPIC_MODEL: str = "claude-sonnet-4-5"
     POLLINATIONS_API_KEY: str = ""
     POLLINATIONS_MODEL: str = "openai/gpt-5.4-nano"
     POLLINATIONS_BASE_URL: str = "https://gen.pollinations.ai/v1"

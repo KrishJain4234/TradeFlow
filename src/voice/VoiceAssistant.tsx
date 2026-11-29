@@ -241,7 +241,11 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', onNavigate
       if (audio.length < 100) {setNotice('No speech was captured. Type your question or try speaking again.');return}
       setNotice('Transcribing speech…')
       const result=await fetch(`${API}/api/voice/transcribe`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({audio,language:inputLanguage,dictionary})})
-      if(!result.ok) throw new Error('Voice transcription is unavailable')
+      if(!result.ok) {
+        let detail = 'Voice transcription is unavailable'
+        try { const payload = await result.json() as {detail?: string}; detail = payload.detail || detail } catch { /* keep the local message */ }
+        throw new Error(detail)
+      }
       const data=await result.json() as {text:string;language?:string;provider?:string}
       const detectedLanguage = normalizeLanguageCode(data.language)
       setDetectedInputLanguage(detectedLanguage)
@@ -251,8 +255,9 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', onNavigate
         if (detectedLanguage) setVoiceProfile(recordSpokenLanguage(detectedLanguage))
       }
       if(data.text&&handsFreeRef.current) await send(data.text, detectedLanguage || (inputLanguage === 'auto' ? undefined : inputLanguage))
-    } catch {
-      setNotice('Server speech transcription failed. Falling back to browser speech recognition.')
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Server speech transcription failed'
+      setNotice(`${message}. Falling back to browser speech recognition or typed input.`)
       forceBrowserVoice.current=true
       if(handsFreeRef.current) setHandsFree(false)
       if(window.SpeechRecognition||window.webkitSpeechRecognition) startBrowserVoice()

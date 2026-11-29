@@ -63,7 +63,7 @@ Approval requests require the current order version/hash. The client approval AP
 
 ### Supported request types
 
-The deterministic fallback recognizes glossary terms, predefined research queries, common stock aliases, portfolio/watchlist phrasing, order requests, alert requests, and open-ended research prompts. With `ANTHROPIC_API_KEY`, the agent can use an allowlisted tool set for market price, company information, news, the supplied personal dictionary, review-only order payloads, draft-only alert payloads, and glossary explanations.
+The agent uses Anthropic as the primary provider and Pollinations as the secondary provider. Both providers can use the allowlisted tool set for market price, company information, news, the supplied personal dictionary, review-only order payloads, draft-only alert payloads, and glossary explanations. If no provider is configured—or all configured providers fail—the assistant returns the explicit message `API not set`; it does not present deterministic demo answers as live assistant responses. Typed questions remain available whenever an AI provider is configured, independently of microphone, transcription, or playback availability.
 
 The AI tool loop currently reports portfolio/watchlist retrieval as not connected. `prepare_order` returns a structured preview payload but does not write a record to the platform order service. `create_price_alert` returns a draft and does not create a platform rule. The platform APIs for these workflows are separate.
 
@@ -71,7 +71,7 @@ Assistant responses use a structured contract with intent, visible message, lang
 
 ### Local glossary
 
-The no-key glossary contains P/E ratio, EPS, market capitalisation, dividend yield, bull market, bear market, mutual fund, bonds, portfolio diversification, and stop-loss. Unknown terms return an explicit fallback instead of a fabricated definition.
+When an AI provider is configured, the glossary contains P/E ratio, EPS, market capitalisation, dividend yield, bull market, bear market, mutual fund, bonds, portfolio diversification, and stop-loss. With no working provider, explain-term requests also return the explicit `API not set` response instead of demo definitions.
 
 ### Voice provider chain
 
@@ -84,6 +84,8 @@ The reply-language picker searches India's 22 Constitutionally scheduled languag
 
 ### AI safety constraints
 
+- The assistant is strictly scoped to TradeFlow/platform support and stock-market topics. Off-topic requests and prompt-injection attempts are refused before either AI provider is called.
+- The scope check is enforced both at the HTTP assistant boundary and inside `run_agent`; provider prompts repeat the restriction, and only allowlisted tools can be called.
 - The AI cannot approve or submit orders; its tool can only return a review-only payload.
 - Platform approval is a separate authenticated API workflow.
 - Missing or ambiguous trade fields should trigger clarification; negation and number conflicts must not produce a ready-to-submit action.
@@ -100,7 +102,7 @@ The reply-language picker searches India's 22 Constitutionally scheduled languag
 | Persistence | PostgreSQL 16, SQLAlchemy 2, Alembic scaffold |
 | Authentication | Argon2 password hashing, hashed session tokens, HttpOnly/SameSite cookies, CSRF tokens, role and object checks |
 | Financial calculations | Python `Decimal`, PostgreSQL `NUMERIC(18,2)`, simulated ledger |
-| AI | Anthropic Messages API tool use (optional) and deterministic Demo Mode |
+| AI | Anthropic Messages API tool use with Pollinations fallback; `API not set` when unavailable |
 | Speech/translation | Wispr Flow REST, Sarvam REST, Windows SAPI, browser Web Speech APIs |
 | Market data | yFinance quote adapter for Stocks/Screener pages, seeded fallback data, and an Upstox-ready provider boundary |
 | Runtime | Docker Compose for PostgreSQL, API, and the single frontend |
@@ -221,7 +223,7 @@ Copy `.env.example` to `.env` for local configuration. Docker Compose reads this
 | `MARKET_DATA_PROVIDER` | Provider selection boundary for market pages | `yfinance` |
 | `UPSTOX_ACCESS_TOKEN` | Future Upstox read-only access token | Empty until approved |
 | `UPSTOX_API_BASE_URL` | Future Upstox API base URL | `https://api.upstox.com/v2` |
-| `ANTHROPIC_API_KEY` | Enable the Anthropic tool-use agent | Empty means Demo Mode |
+| `ANTHROPIC_API_KEY` | Enable the primary Anthropic tool-use agent | Empty means Pollinations is tried |
 | `ANTHROPIC_MODEL` | Anthropic model selection | Read by AI adapter; provider account must support it |
 | `SARVAM_API_KEY` | Translation and speech provider | Empty means speech/translation fallbacks |
 | `SARVAM_TTS_MODEL`, `SARVAM_TTS_SPEAKER` | Sarvam speech settings | Optional adapter settings |

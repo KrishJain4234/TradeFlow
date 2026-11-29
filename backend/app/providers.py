@@ -26,6 +26,14 @@ POLLINATIONS_API_KEY: str = os.getenv("POLLINATIONS_API_KEY") or settings.POLLIN
 POLLINATIONS_BASE_URL: str = (os.getenv("POLLINATIONS_BASE_URL") or settings.POLLINATIONS_BASE_URL or "https://text.pollinations.ai/v1").rstrip("/")
 POLLINATIONS_MODEL: str = os.getenv("POLLINATIONS_MODEL") or settings.POLLINATIONS_MODEL or "openai-fast"
 
+
+def get_anthropic_key() -> str:
+    return os.getenv("ANTHROPIC_API_KEY") or settings.ANTHROPIC_API_KEY
+
+
+def get_anthropic_model() -> str:
+    return os.getenv("ANTHROPIC_MODEL") or settings.ANTHROPIC_MODEL or "claude-sonnet-4-5"
+
 INDIAN_RSS_FEEDS: tuple[tuple[str, str], ...] = (
     ("Economic Times Markets", "https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms"),
     ("Economic Times Stocks", "https://economictimes.indiatimes.com/markets/stocks/rssfeeds/2146842.cms"),
@@ -92,7 +100,7 @@ def provider_status() -> dict[str, Any]:
         "wispr": bool(os.getenv("WISPR_API_KEY")),
         "sarvam": sarvam_ready,
         "pollinations": bool(get_pollinations_key()),
-        "anthropic": bool(os.getenv("ANTHROPIC_API_KEY")),
+        "anthropic": bool(get_anthropic_key()),
         "market_data": importlib.util.find_spec("yfinance") is not None,
         "news": True,
         "windows_tts": platform.system() == "Windows",

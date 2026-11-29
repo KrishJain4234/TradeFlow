@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from . import providers
-from .agent import resolve_mutual_fund_route, run_agent
+from .agent import is_in_scope_query, resolve_mutual_fund_route, run_agent
 from .limits import enforce_rate_limit
 
 router = APIRouter()
@@ -219,13 +219,44 @@ def response(intent: str, message: str, language: str, **values) -> dict:
         result["extracted_entities"] = {**result.get("extracted_entities", {}), "currency_values_inr": currency_values}
     return result
 
+
+def api_not_set_response(language: str, **base) -> dict:
+    """Return the intentionally minimal response used when no AI provider works.
+
+    Keeping this separate from the old deterministic demo responses prevents the
+    assistant from silently presenting stale demo knowledge as a live answer.
+    """
+    return response(
+        "API_NOT_SET",
+        "API not set",
+        language,
+        **base,
+        mode="unavailable",
+        data_label="API not set",
+        response_language="en",
+        suggested_actions=[],
+    )
+
+
+def out_of_scope_response(language: str, **base) -> dict:
+    return response(
+        "OUT_OF_SCOPE",
+        "I can only help with TradeFlow or stock-market questions.",
+        language,
+        **base,
+        mode="guardrail",
+        data_label="Scope guardrail",
+        response_language="en",
+        suggested_actions=[],
+    )
+
 @router.post("/api/voice/wispr/transcribe")
 def transcribe_wispr(request: TranscriptionRequest, http_request: Request):
     enforce_rate_limit(http_request, "wispr", 5)
     try:
         return providers.wispr_transcribe(request.audio, request.language, request.dictionary)
     except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise HTTPException(status_code=503, detail="API not set") from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
@@ -237,7 +268,7 @@ def transcribe_voice(request: TranscriptionRequest, http_request: Request):
     try:
         return providers.transcribe_audio(request.audio, request.language, request.dictionary)
     except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise HTTPException(status_code=503, detail="API not set") from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
@@ -258,6 +289,8 @@ def predefined_queries():
 
 @router.post("/api/education/explain")
 def explain(request: ExplainRequest):
+    if not ((providers.get_anthropic_key() or "").strip() or (providers.get_pollinations_key() or "").strip()):
+        return {"term": request.term, "message": "API not set", "definition": "API not set", "example": "", "language": "en", "response_language": "en", "mode": "unavailable", "source": "unavailable"}
     key = re.sub(r"[^a-z0-9 ]", "", request.term.casefold()).strip()
     for glossary_key, item in GLOSSARY.items():
         if key == glossary_key or key in (item["term"].casefold(), item["term"].casefold().replace("-", " ")):
@@ -427,7 +460,7 @@ def _extract_local_intent(
         "currency_values_inr": [float((a or b).replace(",", "")) for a, b in currencies],
     }
 
-    live_ai_enabled = bool(providers.get_pollinations_key())
+    live_ai_enabled = bool(providers.get_anthropic_key() or providers.get_pollinations_key())
 
     nav_match = _detect_navigation_intent(folded)
     if nav_match:
@@ -446,7 +479,7 @@ def _extract_local_intent(
     searchable_text = re.sub(r"[^a-z0-9]", "", folded)
     for term in GLOSSARY:
         searchable_term = re.sub(r"[^a-z0-9]", "", term)
-        pe_alias = term == "pe ratio" and bool(re.search(r"\bp\s*/?\s*e\b|\bpe\b", folded))
+        pe_alias = term == "pe ratio" and bool(re.search(r"\b(?:p\s*/\s*e|p\s*e)\b", folded))
         if searchable_term in searchable_text or term.replace(" ", "-") in folded or pe_alias:
             item = explain(ExplainRequest(term=term, language=language))
             return response("EXPLAIN_TERM", f"{item['term']}: {item['definition']} {item['example']}", language, **base, extracted_entities={"term": item["term"]}, suggested_actions=[{"id": "LISTEN", "label": "Listen"}])
@@ -497,6 +530,29 @@ def assistant(request: AssistantRequest, http_request: Request):
     original = request.text.strip()
     language = request.language if request.language in LANGUAGES else "en"
     normalized = normalize_numbers(original)
+
+    # Demo mode must not fabricate assistant answers. Voice transcription and
+    # playback are separate capabilities: typed text can proceed whenever an
+    # LLM provider is configured, even if Sarvam/Wispr are unavailable.
+    if not ((providers.get_anthropic_key() or "").strip() or (providers.get_pollinations_key() or "").strip()):
+        return api_not_set_response(
+            language,
+            original_text=original,
+            normalized_text=normalized,
+            input_method=request.input_method,
+            original_language=language,
+            translation_path="none",
+        )
+
+    if not is_in_scope_query(original) and not is_in_scope_query(normalized):
+        return out_of_scope_response(
+            language,
+            original_text=original,
+            normalized_text=normalized,
+            input_method=request.input_method,
+            original_language=language,
+            translation_path="none",
+        )
 
     # Run voice-profile dictionary + multilingual keyword extraction before calling any translation API.
     local_path = "local-keyword-mapping" if language != "en" else "none"
@@ -553,7 +609,7 @@ def assistant(request: AssistantRequest, http_request: Request):
         if agent_answer:
             if set(agent_answer.get("used_tools", [])) & {"get_market_price", "get_stock_information", "search_market_news", "search_indian_market_news"}:
                 _remember_research_query(original)
-            return response(agent_answer.get("intent", "STOCK_RESEARCH_OPEN"), agent_answer["message"], language, **base, mode="integrated", data_label="Pollinations AI + Yahoo Finance / Indian RSS feeds; verify before use", ui_action=agent_answer.get("ui_action", "STAY"), route_target=agent_answer.get("route_target"), sources=agent_answer.get("sources", []), action_type=agent_answer.get("action_type"), action_payload=agent_answer.get("action_payload"), requires_approval=agent_answer.get("requires_approval",False), requires_clarification=agent_answer.get("requires_clarification",False), extracted_entities={"query": original})
+            return response(agent_answer.get("intent", "STOCK_RESEARCH_OPEN"), agent_answer["message"], language, **base, mode="integrated", data_label="Anthropic/Pollinations AI + Yahoo Finance / Indian RSS feeds; verify before use", ui_action=agent_answer.get("ui_action", "STAY"), route_target=agent_answer.get("route_target"), sources=agent_answer.get("sources", []), action_type=agent_answer.get("action_type"), action_payload=agent_answer.get("action_payload"), requires_approval=agent_answer.get("requires_approval",False), requires_clarification=agent_answer.get("requires_clarification",False), extracted_entities={"query": original})
         symbol = resolve_symbol(folded, request.dictionary)
         if symbol:
             try:
@@ -582,24 +638,18 @@ def assistant(request: AssistantRequest, http_request: Request):
                     return response("STOCK_RESEARCH_OPEN", f"Recent Indian market headlines: {headlines}. Verify source articles for full context.", language, **base, mode="integrated", sources=sources, data_label=rss_news.get("data_label", "Indian financial RSS feeds"), extracted_entities={"query": original})
             except Exception:
                 pass
-        return response("STOCK_RESEARCH_OPEN", "API not set: open-ended research needs configured market/news and AI services. Try one of the predefined research queries instead.", language, **base, suggested_actions=[{"id": "PREDEFINED_RESEARCH", "label": "Browse predefined queries"}])
+        return api_not_set_response(language, **base)
 
     agent_answer = run_agent(normalized, language, request.dictionary)
     if agent_answer:
         if set(agent_answer.get("used_tools", [])) & {"get_market_price", "get_stock_information", "search_market_news", "search_indian_market_news"}:
             _remember_research_query(original)
         suggested = [{"id": "REVIEW_ORDER", "label": "Confirm & place order"}] if agent_answer.get("action_type") == "PREPARE_ORDER" else []
-        return response(agent_answer.get("intent", "AI_RESPONSE"), agent_answer["message"], language, **base, mode="integrated", data_label="Pollinations AI + Yahoo Finance / Indian RSS feeds; verify before use", ui_action=agent_answer.get("ui_action", "STAY"), route_target=agent_answer.get("route_target"), sources=agent_answer.get("sources", []), action_type=agent_answer.get("action_type"), action_payload=agent_answer.get("action_payload"), requires_approval=agent_answer.get("requires_approval",False), requires_clarification=agent_answer.get("requires_clarification",False), suggested_actions=suggested, extracted_entities={})
+        return response(agent_answer.get("intent", "AI_RESPONSE"), agent_answer["message"], language, **base, mode="integrated", data_label="Anthropic/Pollinations AI + Yahoo Finance / Indian RSS feeds; verify before use", ui_action=agent_answer.get("ui_action", "STAY"), route_target=agent_answer.get("route_target"), sources=agent_answer.get("sources", []), action_type=agent_answer.get("action_type"), action_payload=agent_answer.get("action_payload"), requires_approval=agent_answer.get("requires_approval",False), requires_clarification=agent_answer.get("requires_clarification",False), suggested_actions=suggested, extracted_entities={})
 
-    portfolio_reply = _handle_local_portfolio_intent(normalized, folded, language, request.dictionary, base)
-    if portfolio_reply is not None:
-        return portfolio_reply
-
-    side = next((s for word, s in ACTION_WORDS.items() if (re.search(rf"(?<![a-z0-9_]){re.escape(word)}(?![a-z0-9_])", folded) if word.isascii() else word in folded)), None)
-    if side:
-        return response("TRADE_ORDER", "I need an unambiguous stock and whole-share quantity before preparing an order. No order was placed.", language, **base, requires_clarification=True, clarification_question="Which stock and how many whole shares?", action_type="PREPARE_ORDER", extracted_entities={"symbol": resolve_symbol(folded, request.dictionary), "quantity": None, "side": side})
-
-    return response("GENERAL_QUERY", "I could not get a response from the assistant model for that question. Please check the AI provider configuration and try again. Current market claims require retrieved source data.", language, **base, suggested_actions=[{"id": "PREDEFINED_RESEARCH", "label": "Browse predefined queries"}])
+    # A configured provider may still be down or reject the request. Do not
+    # fall back to deterministic demo answers in that case.
+    return api_not_set_response(language, **base)
 
 @router.post("/api/assistant/message")
 def assistant_message(payload: AssistantMessageRequest, http_request: Request):
