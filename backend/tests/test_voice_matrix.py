@@ -82,11 +82,11 @@ class VoiceTranscriptMatrixTests(unittest.TestCase):
     def test_all_sixty_transcript_scenarios(self):
         self.assertEqual(len(CASES), 60)
         failures = []
-        with patch.dict(os.environ, {"ANTHROPIC_API_KEY":""}), \
-             patch("app.main.providers.market_snapshot", side_effect=RuntimeError("offline")), \
-             patch("app.main.providers.market_news", side_effect=RuntimeError("offline")), \
-             patch("app.main.providers.translate_text", return_value=None), \
-             patch("app.main.enforce_rate_limit"):
+        with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "", "POLLINATIONS_API_KEY": "", "ENABLE_POLLINATIONS": "false"}), \
+             patch("app.ai_voice.providers.market_snapshot", side_effect=RuntimeError("offline")), \
+             patch("app.ai_voice.providers.market_news", side_effect=RuntimeError("offline")), \
+             patch("app.ai_voice.providers.translate_text", return_value=None), \
+             patch("app.ai_voice.enforce_rate_limit"):
             for index, (utterance, expected_intent, expected_payload) in enumerate(CASES, 1):
                 result = assistant(AssistantRequest(text=utterance, language="en" if index <= 38 else ("kn" if index <= 44 else "mr" if index <= 50 else "ta" if index <= 56 else "gu"), input_method="speech"), HTTP_REQUEST)
                 if result["intent"] != expected_intent:

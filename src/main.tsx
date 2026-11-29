@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useState } from 'react'
+import type { FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import VoiceAssistant from './voice/VoiceAssistant'
 import LearnPage from './learn/LearnPage'
@@ -14,6 +16,8 @@ import {
   CircleDollarSign, Command, Gem, Globe2, GraduationCap, LayoutGrid, LineChart,
   LockKeyhole, LogOut, Mic, MoreHorizontal, Search, ShieldCheck, Sparkles, TrendingUp,
   Wallet, X, BarChart2, Hash, MessageSquare, ArrowLeft
+  Mic, MoreHorizontal, Search, Sparkles, TrendingUp,
+  Wallet, X
 } from 'lucide-react'
 import { getLanguageOption, getMostFrequentLanguage, loadVoiceProfile, normalizeLanguageCode } from './voice/languages'
 import './styles.css'
@@ -231,9 +235,9 @@ function MoreMenu({ onLearn, onPortfolio, onMarkets, onScreener, onBroker, onMut
   return <div className="more-menu"><div className="menu-heading">Explore TradeFlow <button type="button" className="menu-close-btn" onClick={onClose} aria-label="Close menu"><X size={17} /></button></div>{menuGroups.map(group => <div className="menu-group" key={group.title}><div className="menu-group-title">{group.title}</div><div className="menu-grid">{group.items.map(item => { const Icon = item.icon; return <button className="menu-tile" key={item.label} onClick={item.label === 'Learn' ? onLearn : item.label === 'Stocks' ? () => { onClose(); onMarkets() } : item.label === 'Screener' ? () => { onClose(); onScreener() } : item.label === 'Broker workspace' ? () => { onClose(); onBroker() } : item.label === 'Portfolio' ? () => { onClose(); onPortfolio() } : item.label === 'Mutual funds' ? () => { onClose(); onMutualFunds() } : undefined}><span className={`menu-icon ${item.tone}`}><Icon size={20} /></span><span>{item.label}</span></button> })}</div></div>)}</div>
 }
 
-function Hero({ onVoice }: { onVoice: () => void }) {
+function Hero() {
   return <section className="hero-shell">
-    <div className="hero-copy"><div className="eyebrow"><span className="eyebrow-dot" />India's calmest trading desk</div><h1>Invest with clarity.<br /><span>Trade with your voice.</span></h1><p>Real-time market signals, a living portfolio, and simple actions designed for Indian investors.</p><div className="hero-actions"><button className="primary-button" onClick={onVoice}><Mic size={18} />Ask your first question</button><button className="secondary-button">Explore markets <ArrowUpRight size={17} /></button></div><div className="hero-trust"><ShieldCheck size={16} />Secure by design <span /> <Sparkles size={16} />Built for long-term wealth</div></div>
+    <div className="hero-copy"><span className="hero-kicker">VOICE-FIRST INVESTING</span><h1>TRADEFLOW</h1><p>Making Financial Markets Accessible Through Voice AI</p><div className="hero-detail" aria-label="TradeFlow capabilities"><span>Market context</span><i /><span>Portfolio clarity</span><i /><span>Voice-led actions</span></div></div>
     <div className="hero-visual"><div className="orb orb-one" /><div className="orb orb-two" /><div className="hero-grid" /><div className="float-card float-card-main"><div className="float-card-label"><span className="mini-icon"><TrendingUp size={14} /></span>Portfolio value</div><strong>₹1,48,560</strong><div className="gain-text">+11.08% <ArrowUpRight size={14} /></div><div className="sparkline"><i /><i /><i /><i /><i /><i /><i /></div></div><div className="float-card float-card-small"><span className="mini-icon orange"><Gem size={14} /></span><div><small>Digital gold</small><strong>₹72,890</strong></div><em className="up">+1.48%</em></div><div className="float-card float-card-voice"><span className="voice-orb"><Mic size={16} /></span><span>“Buy 2 shares of HDFC”</span></div><div className="hero-glow" /></div>
   </section>
 }
@@ -247,16 +251,39 @@ function PortfolioCard({ onView }: { onView: () => void }) {
 }
 
 function DemoLoginDialog({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void }) {
+  const [email, setEmail] = useState(DEMO_CREDENTIALS.email)
+  const [password, setPassword] = useState(DEMO_CREDENTIALS.password)
+  const [error, setError] = useState('')
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (email.trim().toLowerCase() !== DEMO_CREDENTIALS.email || password !== DEMO_CREDENTIALS.password) {
+      setError('Those demo credentials don’t match. Please try again.')
+      return
+    }
+    onSuccess()
+  }
+
   return <div className="login-overlay" role="presentation">
     <section className="login-dialog" role="dialog" aria-modal="true" aria-labelledby="login-title">
       <button className="login-close" type="button" onClick={onClose} aria-label="Close sign in"><X size={19} /></button>
-      <span className="login-icon"><LockKeyhole size={21} /></span>
-      <span className="section-kicker">WELCOME TO TRADEFLOW</span>
-      <h2 id="login-title">Sign in to your portfolio</h2>
-      <p className="login-description">Use one-click demo login to open the sample portfolio and all available TradeFlow views.</p>
-      <div className="demo-credentials"><strong>Demo account</strong><span>Credentials are securely supplied automatically for this private demo.</span></div>
-      <button className="primary-button login-submit" type="button" onClick={onSuccess}>Login <ArrowUpRight size={16} /></button>
-      <p className="login-demo-note">Demo sign-in is stored in this browser only; it is not production authentication.</p>
+      <div className="login-brand-panel">
+        <img className="login-brand-logo" src={tradeflowLogo} alt="TradeFlow" />
+        <div className="login-brand-copy">
+          <span className="login-brand-kicker">VOICE-FIRST INVESTING</span>
+          <h1>Making Financial Markets Accessible Through Voice AI</h1>
+        </div>
+      </div>
+      <div className="login-content">
+        <span className="section-kicker">WELCOME TO TRADEFLOW</span>
+        <h2 id="login-title">Sign in to your portfolio</h2>
+        <form className="login-form" onSubmit={handleSubmit}>
+          <label>Email address<input type="email" autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} required /></label>
+          <label>Password<input type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required /></label>
+          {error && <p className="login-error" role="alert">{error}</p>}
+          <button className="primary-button" type="submit">Continue to portfolio <ArrowUpRight size={16} /></button>
+        </form>
+      </div>
     </section>
   </div>
 }
@@ -458,7 +485,6 @@ function App() {
   const [portfolioOpen, setPortfolioOpen] = useState(false)
   const [voiceProfileOpen, setVoiceProfileOpen] = useState(false)
   const [loginOpen, setLoginOpen] = useState(false)
-  const [continueToPortfolio, setContinueToPortfolio] = useState(false)
   const [isDemoLoggedIn, setIsDemoLoggedIn] = useState(() => localStorage.getItem(DEMO_SESSION_KEY) === 'active')
   const [learnOpen, setLearnOpen] = useState(false)
   const [mutualFundsOpen, setMutualFundsOpen] = useState(false)
@@ -467,11 +493,10 @@ function App() {
   const [brokerOpen, setBrokerOpen] = useState(false)
   const [selectedFundSlug, setSelectedFundSlug] = useState<string | null>(null)
   const [activeNav, setActiveNav] = useState('Home')
-  const greeting = useMemo(() => new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening', [])
 
   const showPortfolio = () => { setActiveNav('Portfolio'); setPortfolioOpen(true); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setIpoOpen(false); setMarketMode(null); setBrokerOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   const openPortfolio = () => {
-    if (!isDemoLoggedIn) { setContinueToPortfolio(true); setLoginOpen(true); return }
+    if (!isDemoLoggedIn) { setLoginOpen(true); return }
     showPortfolio()
   }
   const openBroker = () => { setActiveNav('Broker'); setBrokerOpen(true); setIpoOpen(false); setMarketMode(null); setPortfolioOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
@@ -539,9 +564,9 @@ function App() {
         : portfolioOpen
         ? <PortfolioPage onBack={openHome} />
         : <>
-            <Hero onVoice={() => handleAskVoice()} />
+            <Hero />
             <div className="welcome-strip">
-              <div><span className="welcome-label">{greeting}, Krish <span>✦</span></span><strong>Your market day starts here.</strong></div>
+              <div className="welcome-message"><strong>Your market day starts here.</strong></div>
               <div className="quick-actions">
                 <button><Mic size={16} /> Voice search</button>
                 <button onClick={openPortfolio}><Wallet size={16} /> View demo portfolio</button>

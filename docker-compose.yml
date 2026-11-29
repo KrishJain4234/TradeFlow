@@ -31,6 +31,8 @@ services:
       POLLINATIONS_BASE_URL: ${POLLINATIONS_BASE_URL:-https://gen.pollinations.ai/v1}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      SARVAM_TTS_MODEL: ${SARVAM_TTS_MODEL:-bulbul:v4-flash}
+      SARVAM_TTS_SPEAKER: ${SARVAM_TTS_SPEAKER:-shubh_enhi_ads}
       WISPR_API_KEY: ${WISPR_API_KEY:-}
       WATCHFILES_FORCE_POLLING: "true"
     ports:

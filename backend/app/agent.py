@@ -238,7 +238,7 @@ def run_agent(prompt: str, language: str, dictionary: dict[str, str]) -> dict[st
         for _ in range(5):
             resp = httpx.post(
                 f"{base_url}/chat/completions",
-                headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                headers=providers._pollinations_headers(),
                 json={
                     "model": model,
                     "max_tokens": 700,
