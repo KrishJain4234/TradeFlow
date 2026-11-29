@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import VoiceAssistant from './voice/VoiceAssistant'
@@ -7,7 +7,7 @@ import PortfolioPage from './portfolio/PortfolioPage'
 import {
   ArrowUpRight, AudioLines, Bell, ChevronDown,
   CircleDollarSign, Command, Gem, Globe2, GraduationCap, LayoutGrid, LineChart,
-  LockKeyhole, Mic, MoreHorizontal, Search, Sparkles, TrendingUp,
+  Mic, MoreHorizontal, Search, Sparkles, TrendingUp,
   Wallet, X
 } from 'lucide-react'
 import { getLanguageOption, getMostFrequentLanguage, loadVoiceProfile, normalizeLanguageCode } from './voice/languages'
@@ -67,7 +67,7 @@ function VoiceButton({ onClick }: { onClick: () => void }) {
   return <button className="voice-button" onClick={onClick}><Mic size={19} strokeWidth={2.4} /><span>Ask TradeFlow</span><kbd>⌘ K</kbd></button>
 }
 
-function Nav({ onMenu, menuOpen, onVoice, onPortfolio, onLearn, onHome, onAccount, isDemoLoggedIn }: { onMenu: () => void; menuOpen: boolean; onVoice: () => void; onPortfolio: () => void; onLearn: () => void; onHome: () => void; onAccount: () => void; isDemoLoggedIn: boolean }) {
+function Nav({ onMenu, menuOpen, onVoice, onPortfolio, onLearn, onHome, onAccount }: { onMenu: () => void; menuOpen: boolean; onVoice: () => void; onPortfolio: () => void; onLearn: () => void; onHome: () => void; onAccount: () => void }) {
   return <>
     <header className="nav-wrap">
       <div className="nav-inner">
@@ -81,7 +81,7 @@ function Nav({ onMenu, menuOpen, onVoice, onPortfolio, onLearn, onHome, onAccoun
           <button className="nav-link learn-nav-link" onClick={onLearn}><GraduationCap size={18} />Learn</button>
           <button className={`nav-link more-link ${menuOpen ? 'selected' : ''}`} onClick={onMenu}><MoreHorizontal size={19} />More<ChevronDown size={15} /></button>
         </nav>
-        <div className="nav-actions"><VoiceButton onClick={onVoice} /><button className="account-button" onClick={onAccount}><span className="account-label">{isDemoLoggedIn ? 'Demo account' : 'Sign in'}</span></button></div>
+        <div className="nav-actions"><VoiceButton onClick={onVoice} /><button className="account-button" onClick={onAccount}><span className="account-label">Login</span></button></div>
         <button className="mobile-menu-button" aria-label="Open menu" onClick={onMenu}><LayoutGrid size={21} /></button>
       </div>
 
@@ -94,9 +94,9 @@ function MoreMenu({ onLearn, onPortfolio, onClose }: { onLearn: () => void; onPo
   return <div className="more-menu"><div className="menu-heading">Explore TradeFlow <button type="button" className="menu-close-btn" onClick={onClose} aria-label="Close menu"><X size={17} /></button></div>{menuGroups.map(group => <div className="menu-group" key={group.title}><div className="menu-group-title">{group.title}</div><div className="menu-grid">{group.items.map(item => { const Icon = item.icon; return <button className="menu-tile" key={item.label} onClick={item.label === 'Learn' ? onLearn : item.label === 'Portfolio' ? () => { onClose(); onPortfolio() } : undefined}><span className={`menu-icon ${item.tone}`}><Icon size={20} /></span><span>{item.label}</span></button> })}</div></div>)}</div>
 }
 
-function Hero({ onVoice }: { onVoice: () => void }) {
+function Hero() {
   return <section className="hero-shell">
-    <div className="hero-copy"><h1>Invest with clarity.<br /><span>Trade with your voice.</span></h1><p>Real-time market signals, a living portfolio, and simple actions designed for Indian investors.</p><div className="hero-actions"><button className="primary-button" onClick={onVoice}><Mic size={18} />Ask your first question</button><button className="secondary-button">Explore markets <ArrowUpRight size={17} /></button></div></div>
+    <div className="hero-copy"><span className="hero-kicker">VOICE-FIRST INVESTING</span><h1>TRADEFLOW</h1><p>Making Financial Markets Accessible Through Voice AI</p><div className="hero-detail" aria-label="TradeFlow capabilities"><span>Market context</span><i /><span>Portfolio clarity</span><i /><span>Voice-led actions</span></div></div>
     <div className="hero-visual"><div className="orb orb-one" /><div className="orb orb-two" /><div className="hero-grid" /><div className="float-card float-card-main"><div className="float-card-label"><span className="mini-icon"><TrendingUp size={14} /></span>Portfolio value</div><strong>₹1,48,560</strong><div className="gain-text">+11.08% <ArrowUpRight size={14} /></div><div className="sparkline"><i /><i /><i /><i /><i /><i /><i /></div></div><div className="float-card float-card-small"><span className="mini-icon orange"><Gem size={14} /></span><div><small>Digital gold</small><strong>₹72,890</strong></div><em className="up">+1.48%</em></div><div className="float-card float-card-voice"><span className="voice-orb"><Mic size={16} /></span><span>“Buy 2 shares of HDFC”</span></div><div className="hero-glow" /></div>
   </section>
 }
@@ -133,21 +133,16 @@ function DemoLoginDialog({ onClose, onSuccess }: { onClose: () => void; onSucces
           <span className="login-brand-kicker">VOICE-FIRST INVESTING</span>
           <h1>Making Financial Markets Accessible Through Voice AI</h1>
         </div>
-        <div className="login-brand-footer"><LockKeyhole size={16} /> Calm tools for confident decisions</div>
       </div>
       <div className="login-content">
-        <span className="login-icon"><LockKeyhole size={21} /></span>
         <span className="section-kicker">WELCOME TO TRADEFLOW</span>
         <h2 id="login-title">Sign in to your portfolio</h2>
-        <p className="login-description">Use the demo account to explore the sample portfolio.</p>
-        <div className="demo-credentials"><strong>Demo credentials</strong><span>Email <b>{DEMO_CREDENTIALS.email}</b></span><span>Password <b>{DEMO_CREDENTIALS.password}</b></span></div>
         <form className="login-form" onSubmit={handleSubmit}>
           <label>Email address<input type="email" autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} required /></label>
           <label>Password<input type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required /></label>
           {error && <p className="login-error" role="alert">{error}</p>}
           <button className="primary-button" type="submit">Continue to portfolio <ArrowUpRight size={16} /></button>
         </form>
-        <p className="login-demo-note">Demo sign-in is stored in this browser only; it is not production authentication.</p>
       </div>
     </section>
   </div>
@@ -195,15 +190,13 @@ function App() {
   const [voicePrompt, setVoicePrompt] = useState('')
   const [portfolioOpen, setPortfolioOpen] = useState(false)
   const [loginOpen, setLoginOpen] = useState(false)
-  const [continueToPortfolio, setContinueToPortfolio] = useState(false)
   const [isDemoLoggedIn, setIsDemoLoggedIn] = useState(() => localStorage.getItem(DEMO_SESSION_KEY) === 'active')
   const [learnOpen, setLearnOpen] = useState(false)
   const [activeNav, setActiveNav] = useState('Home')
-  const greeting = useMemo(() => new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening', [])
 
   const showPortfolio = () => { setActiveNav('Portfolio'); setPortfolioOpen(true); setLearnOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   const openPortfolio = () => {
-    if (!isDemoLoggedIn) { setContinueToPortfolio(true); setLoginOpen(true); return }
+    if (!isDemoLoggedIn) { setLoginOpen(true); return }
     showPortfolio()
   }
   const openLearn = () => { setActiveNav('Learn'); setLearnOpen(true); setPortfolioOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
@@ -213,21 +206,20 @@ function App() {
     localStorage.setItem(DEMO_SESSION_KEY, 'active')
     setIsDemoLoggedIn(true)
     setLoginOpen(false)
-    if (continueToPortfolio) { setContinueToPortfolio(false); showPortfolio() }
+    showPortfolio()
   }
 
   return <div className="app-shell">
     <MarketTicker />
-    <Nav menuOpen={menuOpen} onMenu={() => setMenuOpen(value => !value)} onVoice={() => handleAskVoice()} onPortfolio={openPortfolio} onLearn={openLearn} onHome={openHome} onAccount={() => setLoginOpen(true)} isDemoLoggedIn={isDemoLoggedIn} />
+    <Nav menuOpen={menuOpen} onMenu={() => setMenuOpen(value => !value)} onVoice={() => handleAskVoice()} onPortfolio={openPortfolio} onLearn={openLearn} onHome={openHome} onAccount={() => setLoginOpen(true)} />
     <main>
       {learnOpen
         ? <LearnPage onAskVoice={handleAskVoice} onBackHome={openHome} />
         : portfolioOpen
         ? <PortfolioPage onBack={openHome} voiceProfileSlot={<VoiceProfilePanel />} />
         : <>
-            <Hero onVoice={() => handleAskVoice()} />
+            <Hero />
             <div className="welcome-strip">
-              <div><span className="welcome-label">{greeting}, Krish <span>✦</span></span><strong>Your market day starts here.</strong></div>
               <div className="quick-actions">
                 <button><Mic size={16} /> Voice search</button>
                 <button onClick={openPortfolio}><Wallet size={16} /> View demo portfolio</button>

@@ -444,3 +444,18 @@ footer { color:#777; background:#fff; }footer .logo,footer .logo-flow { color:#1
 .tfai-close { color: #777; }
 .tfai-aliases span { color: #555; background: #e7e7e7; }
 .tfai-aliases button { color: #777; }
+
+@media (max-width: 760px) {
+  .nav-actions .account-label { display: inline; }
+  .nav-actions .account-button { min-width: max-content; padding: 0 11px; }
+}
+
+.hero-copy { margin-left: auto; margin-right: auto; text-align: center; }
+.hero-copy p { margin-left: auto; margin-right: auto; }
+.hero-kicker { display: block; margin-bottom: 18px; color: #777; font-size: 11px; font-weight: 700; letter-spacing: .2em; }
+.hero-detail { display: flex; justify-content: center; align-items: center; gap: 13px; margin-top: 28px; color: #777; font-size: 11px; letter-spacing: .02em; }
+.hero-detail i { width: 3px; height: 3px; border-radius: 50%; background: #aaa; }
+@media (max-width: 760px) {
+  .hero-kicker { margin-bottom: 13px; font-size: 9px; }
+  .hero-detail { display: none; }
+}
