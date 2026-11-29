@@ -10,7 +10,7 @@ import {
 } from './portfolioData'
 import './portfolio.css'
 
-const API = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
+const API = import.meta.env.VITE_API_URL ?? (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:8000' : '')
 const RANGES = ['1D', '1W', '1M', '6M', '1Y', 'All']
 
 // Deterministic realistic market-style normalized series (0..1 range, ending near current value)

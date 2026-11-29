@@ -35,7 +35,7 @@ const markets: Market[] = [
   { name: 'BANK NIFTY', value: '58,122.30', delta: '0.44%', positive: true },
   { name: 'GOLD / 10g', value: '₹72,890', delta: '1.48%', positive: true },
 ]
-const API = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+const API = import.meta.env.VITE_API_URL || (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:8000' : '')
 
 const holdings = [
   { name: 'HDFC Bank', symbol: 'HDFCBANK', amount: '₹48,240', return: '+8.46%', positive: true, color: '#6aa9ff' },
