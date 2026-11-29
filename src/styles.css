@@ -458,7 +458,9 @@ footer { color:#777; background:#fff; }footer .logo,footer .logo-flow { color:#1
 @media (max-width: 760px) {
   .hero-kicker { margin-bottom: 13px; font-size: 9px; }
   .hero-detail { display: none; }
-  .welcome-strip { margin-top: 150px; padding-top: 0; text-align: center; }
+  .hero-shell { min-height: 0; padding-bottom: 10px; }
+  .hero-visual { width: min(100%, 420px); margin-left: auto; margin-right: auto; min-height: 260px; }
+  .welcome-strip { margin-top: 80px; padding-top: 0; text-align: center; }
   .welcome-message { margin-bottom: 15px; }
   .quick-actions { justify-content: center; }
 }
