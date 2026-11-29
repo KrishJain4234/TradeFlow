@@ -5,7 +5,7 @@ import './market.css'
 type Quote = { symbol: string; price: number; previous_close: number; change: number; change_percent: number | null; data_timestamp?: string }
 type Props = { mode: 'stocks' | 'screener'; onBackHome: () => void }
 
-const API = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+const API = import.meta.env.VITE_API_URL || (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:8000' : '')
 const money = (value: number) => `₹${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 
 export default function MarketPage({ mode }: Props) {

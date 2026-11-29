@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import VoiceAssistant from './voice/VoiceAssistant'
@@ -14,10 +13,8 @@ import BrokerWorkspace from './broker/BrokerWorkspace'
 import {
   ArrowUpRight, AudioLines, Bell, ChevronDown,
   CircleDollarSign, Command, Gem, Globe2, GraduationCap, LayoutGrid, LineChart,
-  LockKeyhole, LogOut, Mic, MoreHorizontal, Search, ShieldCheck, Sparkles, TrendingUp,
+  LogOut, Mic, MoreHorizontal, Search, ShieldCheck, Sparkles, TrendingUp,
   Wallet, X, BarChart2, Hash, MessageSquare, ArrowLeft
-  Mic, MoreHorizontal, Search, Sparkles, TrendingUp,
-  Wallet, X
 } from 'lucide-react'
 import { getLanguageOption, getMostFrequentLanguage, loadVoiceProfile, normalizeLanguageCode } from './voice/languages'
 import './styles.css'
@@ -26,6 +23,7 @@ import tradeflowLogo from './assets/tradeflow-logo-transparent.svg'
 const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
 if (favicon) favicon.href = tradeflowLogo
 
+const DEMO_CREDENTIALS = { email: 'demo@tradeflow.in', password: 'TradeFlowDemo1!' }
 const DEMO_SESSION_KEY = 'tradeflow-demo-session'
 
 type Market = { name: string; value: string; delta: string; positive?: boolean }
@@ -37,7 +35,7 @@ const markets: Market[] = [
   { name: 'BANK NIFTY', value: '58,122.30', delta: '0.44%', positive: true },
   { name: 'GOLD / 10g', value: '₹72,890', delta: '1.48%', positive: true },
 ]
-const API = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+const API = import.meta.env.VITE_API_URL || (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:8000' : '')
 
 const holdings = [
   { name: 'HDFC Bank', symbol: 'HDFCBANK', amount: '₹48,240', return: '+8.46%', positive: true, color: '#6aa9ff' },
@@ -502,11 +500,11 @@ function App() {
   const openBroker = () => { setActiveNav('Broker'); setBrokerOpen(true); setIpoOpen(false); setMarketMode(null); setPortfolioOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   const openMarket = (mode: 'stocks' | 'screener') => { setActiveNav(mode === 'screener' ? 'Screener' : 'Markets'); setMarketMode(mode); setIpoOpen(false); setBrokerOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   const openIntraday = () => { setActiveNav('Stocks'); setMarketMode('intraday'); setIpoOpen(false); setBrokerOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const openLearn = () => { setActiveNav('Learn'); setLearnOpen(true); setPortfolioOpen(false); setVoiceProfileOpen(false); setMutualFundsOpen(false); setIpoOpen(false); setMarketMode(null); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const openMutualFunds = (slug: string | null = null) => { setActiveNav('Markets'); setMutualFundsOpen(true); setSelectedFundSlug(slug); setLearnOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setIpoOpen(false); setMarketMode(null); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openLearn = () => { setActiveNav('Learn'); setLearnOpen(true); setPortfolioOpen(false); setVoiceProfileOpen(false); setMutualFundsOpen(false); setIpoOpen(false); setMarketMode(null); setBrokerOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openMutualFunds = (slug: string | null = null) => { setActiveNav('Markets'); setMutualFundsOpen(true); setSelectedFundSlug(slug); setLearnOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setIpoOpen(false); setMarketMode(null); setBrokerOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   const openIpo = () => { setActiveNav('Stocks'); setIpoOpen(true); setMutualFundsOpen(false); setSelectedFundSlug(null); setLearnOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setMarketMode(null); setBrokerOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   const openHome = () => { setActiveNav('Home'); setPortfolioOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setIpoOpen(false); setMarketMode(null); setBrokerOpen(false); setSelectedFundSlug(null); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const openVoiceProfile = () => { setActiveNav('Home'); setVoiceProfileOpen(true); setPortfolioOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setIpoOpen(false); setSelectedFundSlug(null); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openVoiceProfile = () => { setActiveNav('Home'); setVoiceProfileOpen(true); setPortfolioOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setIpoOpen(false); setBrokerOpen(false); setSelectedFundSlug(null); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   const handleAskVoice = (prompt = '') => { setVoicePrompt(prompt); setVoiceOpen(true) }
   const handleAiNavigate = (routeTarget: string) => {
     if (routeTarget.startsWith('/mutual-funds/')) {
@@ -532,7 +530,6 @@ function App() {
     localStorage.setItem(DEMO_SESSION_KEY, 'active')
     setIsDemoLoggedIn(true)
     setLoginOpen(false)
-    setContinueToPortfolio(false)
     showPortfolio()
   }
   const handleLogout = () => {
@@ -598,7 +595,7 @@ function App() {
       )}
     </div>
     {voiceOpen && <VoicePanel onClose={() => setVoiceOpen(false)} initialPrompt={voicePrompt} onNavigate={handleAiNavigate} onPortfolioUpdate={handlePortfolioVoiceUpdate} />}
-    {loginOpen && <DemoLoginDialog onClose={() => { setLoginOpen(false); setContinueToPortfolio(false) }} onSuccess={handleDemoLogin} />}
+    {loginOpen && <DemoLoginDialog onClose={() => setLoginOpen(false)} onSuccess={handleDemoLogin} />}
   </div>
 }
 

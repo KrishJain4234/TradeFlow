@@ -4,7 +4,7 @@ import './broker.css'
 
 type Request = { order_id: string; client_name: string; symbol: string; side: string; quantity: number; indicative_price: string; estimated_total: string; status: string; created_at: string }
 type Client = { id: string; name: string; email: string }
-const API = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+const API = import.meta.env.VITE_API_URL || (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:8000' : '')
 
 export default function BrokerWorkspace({ onBackHome }: { onBackHome: () => void }) {
   const [loggedIn, setLoggedIn] = useState(false)
