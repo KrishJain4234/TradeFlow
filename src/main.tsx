@@ -7,7 +7,7 @@ import PortfolioPage from './portfolio/PortfolioPage'
 import {
   ArrowUpRight, AudioLines, Bell, ChevronDown,
   CircleDollarSign, Command, Gem, Globe2, GraduationCap, LayoutGrid, LineChart,
-  LockKeyhole, Mic, MoreHorizontal, Search, ShieldCheck, Sparkles, TrendingUp,
+  LockKeyhole, Mic, MoreHorizontal, Search, Sparkles, TrendingUp,
   Wallet, X
 } from 'lucide-react'
 import { getLanguageOption, getMostFrequentLanguage, loadVoiceProfile, normalizeLanguageCode } from './voice/languages'
@@ -81,7 +81,7 @@ function Nav({ onMenu, menuOpen, onVoice, onPortfolio, onLearn, onHome, onAccoun
           <button className="nav-link learn-nav-link" onClick={onLearn}><GraduationCap size={18} />Learn</button>
           <button className={`nav-link more-link ${menuOpen ? 'selected' : ''}`} onClick={onMenu}><MoreHorizontal size={19} />More<ChevronDown size={15} /></button>
         </nav>
-        <div className="nav-actions"><VoiceButton onClick={onVoice} /><button className="account-button" onClick={onAccount}><span className="account-avatar">{isDemoLoggedIn ? 'D' : 'K'}</span><span className="account-label">{isDemoLoggedIn ? 'Demo account' : 'Sign up / Login'}</span><ChevronDown size={15} /></button></div>
+        <div className="nav-actions"><VoiceButton onClick={onVoice} /><button className="account-button" onClick={onAccount}><span className="account-label">{isDemoLoggedIn ? 'Demo account' : 'Sign in'}</span></button></div>
         <button className="mobile-menu-button" aria-label="Open menu" onClick={onMenu}><LayoutGrid size={21} /></button>
       </div>
 
@@ -96,7 +96,7 @@ function MoreMenu({ onLearn, onPortfolio, onClose }: { onLearn: () => void; onPo
 
 function Hero({ onVoice }: { onVoice: () => void }) {
   return <section className="hero-shell">
-    <div className="hero-copy"><div className="eyebrow"><span className="eyebrow-dot" />India's calmest trading desk</div><h1>Invest with clarity.<br /><span>Trade with your voice.</span></h1><p>Real-time market signals, a living portfolio, and simple actions designed for Indian investors.</p><div className="hero-actions"><button className="primary-button" onClick={onVoice}><Mic size={18} />Ask your first question</button><button className="secondary-button">Explore markets <ArrowUpRight size={17} /></button></div><div className="hero-trust"><ShieldCheck size={16} />Secure by design <span /> <Sparkles size={16} />Built for long-term wealth</div></div>
+    <div className="hero-copy"><h1>Invest with clarity.<br /><span>Trade with your voice.</span></h1><p>Real-time market signals, a living portfolio, and simple actions designed for Indian investors.</p><div className="hero-actions"><button className="primary-button" onClick={onVoice}><Mic size={18} />Ask your first question</button><button className="secondary-button">Explore markets <ArrowUpRight size={17} /></button></div></div>
     <div className="hero-visual"><div className="orb orb-one" /><div className="orb orb-two" /><div className="hero-grid" /><div className="float-card float-card-main"><div className="float-card-label"><span className="mini-icon"><TrendingUp size={14} /></span>Portfolio value</div><strong>₹1,48,560</strong><div className="gain-text">+11.08% <ArrowUpRight size={14} /></div><div className="sparkline"><i /><i /><i /><i /><i /><i /><i /></div></div><div className="float-card float-card-small"><span className="mini-icon orange"><Gem size={14} /></span><div><small>Digital gold</small><strong>₹72,890</strong></div><em className="up">+1.48%</em></div><div className="float-card float-card-voice"><span className="voice-orb"><Mic size={16} /></span><span>“Buy 2 shares of HDFC”</span></div><div className="hero-glow" /></div>
   </section>
 }
@@ -111,8 +111,8 @@ function PortfolioCard({ onView }: { onView: () => void }) {
 }
 
 function DemoLoginDialog({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void }) {
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
+  const [email, setEmail] = useState(DEMO_CREDENTIALS.email)
+  const [password, setPassword] = useState(DEMO_CREDENTIALS.password)
   const [error, setError] = useState('')
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -127,18 +127,28 @@ function DemoLoginDialog({ onClose, onSuccess }: { onClose: () => void; onSucces
   return <div className="login-overlay" role="presentation">
     <section className="login-dialog" role="dialog" aria-modal="true" aria-labelledby="login-title">
       <button className="login-close" type="button" onClick={onClose} aria-label="Close sign in"><X size={19} /></button>
-      <span className="login-icon"><LockKeyhole size={21} /></span>
-      <span className="section-kicker">WELCOME TO TRADEFLOW</span>
-      <h2 id="login-title">Sign in to your portfolio</h2>
-      <p className="login-description">Use the demo account to explore the sample portfolio.</p>
-      <div className="demo-credentials"><strong>Demo credentials</strong><span>Email <b>{DEMO_CREDENTIALS.email}</b></span><span>Password <b>{DEMO_CREDENTIALS.password}</b></span></div>
-      <form className="login-form" onSubmit={handleSubmit}>
-        <label>Email address<input type="email" autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} required /></label>
-        <label>Password<input type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required /></label>
-        {error && <p className="login-error" role="alert">{error}</p>}
-        <button className="primary-button" type="submit">Continue to portfolio <ArrowUpRight size={16} /></button>
-      </form>
-      <p className="login-demo-note">Demo sign-in is stored in this browser only; it is not production authentication.</p>
+      <div className="login-brand-panel">
+        <img className="login-brand-logo" src={tradeflowLogo} alt="TradeFlow" />
+        <div className="login-brand-copy">
+          <span className="login-brand-kicker">VOICE-FIRST INVESTING</span>
+          <h1>Making Financial Markets Accessible Through Voice AI</h1>
+        </div>
+        <div className="login-brand-footer"><LockKeyhole size={16} /> Calm tools for confident decisions</div>
+      </div>
+      <div className="login-content">
+        <span className="login-icon"><LockKeyhole size={21} /></span>
+        <span className="section-kicker">WELCOME TO TRADEFLOW</span>
+        <h2 id="login-title">Sign in to your portfolio</h2>
+        <p className="login-description">Use the demo account to explore the sample portfolio.</p>
+        <div className="demo-credentials"><strong>Demo credentials</strong><span>Email <b>{DEMO_CREDENTIALS.email}</b></span><span>Password <b>{DEMO_CREDENTIALS.password}</b></span></div>
+        <form className="login-form" onSubmit={handleSubmit}>
+          <label>Email address<input type="email" autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} required /></label>
+          <label>Password<input type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required /></label>
+          {error && <p className="login-error" role="alert">{error}</p>}
+          <button className="primary-button" type="submit">Continue to portfolio <ArrowUpRight size={16} /></button>
+        </form>
+        <p className="login-demo-note">Demo sign-in is stored in this browser only; it is not production authentication.</p>
+      </div>
     </section>
   </div>
 }
@@ -208,7 +218,7 @@ function App() {
 
   return <div className="app-shell">
     <MarketTicker />
-    <Nav menuOpen={menuOpen} onMenu={() => setMenuOpen(value => !value)} onVoice={() => handleAskVoice()} onPortfolio={openPortfolio} onLearn={openLearn} onHome={openHome} onAccount={() => { if (!isDemoLoggedIn) setLoginOpen(true) }} isDemoLoggedIn={isDemoLoggedIn} />
+    <Nav menuOpen={menuOpen} onMenu={() => setMenuOpen(value => !value)} onVoice={() => handleAskVoice()} onPortfolio={openPortfolio} onLearn={openLearn} onHome={openHome} onAccount={() => setLoginOpen(true)} isDemoLoggedIn={isDemoLoggedIn} />
     <main>
       {learnOpen
         ? <LearnPage onAskVoice={handleAskVoice} onBackHome={openHome} />
