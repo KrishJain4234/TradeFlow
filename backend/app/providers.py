@@ -82,6 +82,7 @@ def provider_status() -> dict[str, Any]:
     sarvam_ready = bool(os.getenv("SARVAM_API_KEY"))
     return {
         "nivesh": bool(get_nivesh_transcribe_url()),
+        "sarvam_stt": sarvam_ready,
         "sarvam": sarvam_ready,
         "sarvam_stt": sarvam_ready,
         "pollinations": bool(get_pollinations_key()),
@@ -94,12 +95,7 @@ def provider_status() -> dict[str, Any]:
 
 
 def get_nivesh_transcribe_url() -> str:
-    return (
-        os.getenv("NIVESH_TRANSCRIBE_URL")
-        or os.getenv("MODAL_TRANSCRIBE_URL")
-        or settings.NIVESH_TRANSCRIBE_URL
-        or ""
-    ).strip().rstrip("/")
+    return (os.getenv("NIVESH_TRANSCRIBE_URL") or settings.NIVESH_TRANSCRIBE_URL or "").strip().rstrip("/")
 
 
 def nivesh_transcribe(audio: str, language: str, dictionary: dict[str, str] | None = None) -> dict[str, Any]:

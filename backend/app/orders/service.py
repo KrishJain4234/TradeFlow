@@ -61,12 +61,20 @@ def create_order_preview(db: Session, user_id: str, req: OrderPreviewRequest) ->
         holding = db.query(Holding).filter(
             Holding.portfolio_id == portfolio.id, Holding.symbol == quote.symbol
         ).first()
-        if not holding or holding.quantity < req.quantity:
-            avail_qty = holding.quantity if holding else 0
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Insufficient holdings for {quote.symbol}. Required: {req.quantity}, Available: {avail_qty}",
+        long_quantity = max(holding.quantity, 0) if holding else 0
+        new_short_quantity = max(req.quantity - long_quantity, 0)
+        if new_short_quantity:
+            existing_short_value = sum(
+                Decimal(abs(position.quantity)) * position.average_price
+                for position in db.query(Holding).filter(Holding.portfolio_id == portfolio.id, Holding.quantity < 0).all()
             )
+            projected_cash = portfolio.available_balance + estimated_total - charges
+            required_collateral = (existing_short_value + Decimal(new_short_quantity) * price) * Decimal("1.50")
+            if projected_cash < required_collateral:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Insufficient cash collateral for simulated short sale. Required after sale: ₹{required_collateral.quantize(Q2)}, available after proceeds: ₹{projected_cash.quantize(Q2)}",
+                )
 
     version = 1
     payload_str = f"{user_id}:{quote.symbol}:{req.side}:{req.quantity}:{req.order_type}:{price}:{version}"
@@ -124,7 +132,16 @@ def execute_simulated_fill(db: Session, order: Order, actor_id: str) -> None:
         holding = db.query(Holding).filter(
             Holding.portfolio_id == portfolio.id, Holding.symbol == order.symbol
         ).first()
-        if holding:
+        if holding and holding.quantity < 0:
+            short_quantity = abs(holding.quantity)
+            if order.quantity < short_quantity:
+                holding.quantity += order.quantity
+            elif order.quantity == short_quantity:
+                db.delete(holding)
+            else:
+                holding.quantity = order.quantity - short_quantity
+                holding.average_price = order.indicative_price
+        elif holding:
             new_qty = holding.quantity + order.quantity
             total_cost = (Decimal(holding.quantity) * holding.average_price) + order.estimated_total
             holding.average_price = (total_cost / Decimal(new_qty)).quantize(Q2, rounding=ROUND_HALF_UP)
@@ -144,15 +161,44 @@ def execute_simulated_fill(db: Session, order: Order, actor_id: str) -> None:
             credit=Decimal("0.00"),
             description=f"BUY {order.quantity} {order.symbol} @ {order.indicative_price} (incl. charges {order.charges})",
         ))
-    else:  # SELL
+    else:  # SELL or simulated short sale
         holding = db.query(Holding).filter(
             Holding.portfolio_id == portfolio.id, Holding.symbol == order.symbol
         ).first()
-        if not holding or holding.quantity < order.quantity:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Insufficient holdings at execution time")
-        holding.quantity -= order.quantity
-        if holding.quantity == 0:
-            db.delete(holding)
+        old_quantity = holding.quantity if holding else 0
+        long_quantity = max(old_quantity, 0)
+        new_short_quantity = max(order.quantity - long_quantity, 0)
+        if new_short_quantity:
+            existing_short_value = sum(
+                Decimal(abs(position.quantity)) * position.average_price
+                for position in db.query(Holding).filter(Holding.portfolio_id == portfolio.id, Holding.quantity < 0).all()
+            )
+            projected_cash = portfolio.available_balance + order.estimated_total - order.charges
+            required_collateral = (existing_short_value + Decimal(new_short_quantity) * order.indicative_price) * Decimal("1.50")
+            if projected_cash < required_collateral:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Insufficient cash collateral for simulated short sale at execution time")
+        if old_quantity > 0:
+            new_quantity = old_quantity - order.quantity
+            if new_quantity == 0:
+                db.delete(holding)
+            elif new_quantity < 0:
+                holding.quantity = new_quantity
+                holding.average_price = order.indicative_price
+            else:
+                holding.quantity = new_quantity
+        elif holding:
+            short_qty = abs(old_quantity)
+            new_short_qty = short_qty + order.quantity
+            weighted_short_entry = (Decimal(short_qty) * holding.average_price + order.estimated_total) / Decimal(new_short_qty)
+            holding.quantity = -new_short_qty
+            holding.average_price = weighted_short_entry.quantize(Q2, rounding=ROUND_HALF_UP)
+        else:
+            db.add(Holding(
+                portfolio_id=portfolio.id,
+                symbol=order.symbol,
+                quantity=-order.quantity,
+                average_price=order.indicative_price,
+            ))
 
         net_credit = (order.estimated_total - order.charges).quantize(Q2, rounding=ROUND_HALF_UP)
         portfolio.available_balance = (portfolio.available_balance + net_credit).quantize(Q2, rounding=ROUND_HALF_UP)

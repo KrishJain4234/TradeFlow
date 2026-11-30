@@ -53,9 +53,9 @@ export function saveNote(id: string, text: string) {
 }
 
 export function positionValue(p: Position) { return p.units * p.marketPrice }
-export function positionInvested(p: Position) { return p.units * p.avgPrice }
-export function positionPnL(p: Position) { return positionValue(p) - positionInvested(p) }
-export function positionReturnPct(p: Position) { return (positionPnL(p) / positionInvested(p)) * 100 }
+export function positionInvested(p: Position) { return Math.abs(p.units) * p.avgPrice }
+export function positionPnL(p: Position) { return p.units >= 0 ? positionValue(p) - positionInvested(p) : Math.abs(p.units) * (p.avgPrice - p.marketPrice) }
+export function positionReturnPct(p: Position) { const invested = positionInvested(p); return invested ? (positionPnL(p) / invested) * 100 : 0 }
 export function totalValue(positions: Position[]) { return positions.reduce((s, p) => s + positionValue(p), 0) }
 export function totalInvested(positions: Position[]) { return positions.reduce((s, p) => s + positionInvested(p), 0) }
 

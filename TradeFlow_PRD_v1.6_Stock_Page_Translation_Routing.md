@@ -318,12 +318,12 @@ The frontend:
 
 *Step 2: Speech Recognition*
 
-Nivesh is the Modal-hosted speech-to-text provider.
+Nivesh is the Modal-hosted speech-to-text provider. Sarvam Saaras is the primary language detector when the user selects Auto-detect.
 
-The frontend should send completed WAV recordings to the backend, which calls the private Modal endpoint configured by `NIVESH_TRANSCRIBE_URL`. The frontend should:
+The frontend should send completed WAV recordings to the backend. For Auto-detect, the backend first asks Sarvam to identify the language, then sends the original recording to the private Nivesh Modal endpoint configured by `NIVESH_TRANSCRIBE_URL`, with the detected language as a hint. For a manually selected language, the backend sends the recording directly to Nivesh with that hint. If Sarvam detection is unavailable, Nivesh may auto-detect as a fallback. The frontend should:
 
 - Record mono audio and send it to the backend as a transcription request.
-- Send a selected language hint or request automatic language identification.
+- Send the user's selected language hint or Auto-detect preference.
 - Display the returned transcript for review and editing before sending it to the assistant.
 
 Modal endpoint credentials must remain in backend environment variables and never be exposed in frontend code.
@@ -375,7 +375,7 @@ The application must remain usable without a configured Nivesh endpoint.
 
 Hands-free mode lets users run a full conversation without touching the screen.
 
-- Nivesh handles speech input.
+- Sarvam detects the language in Auto-detect mode; Nivesh transcribes the audio. A manually selected language goes directly to Nivesh.
 - Sarvam TTS is the preferred provider for spoken responses, especially for Indian languages.
 - Windows speech synthesis is the secondary option where Sarvam is unavailable or not configured.
 - Browser SpeechSynthesis remains the final fallback.
@@ -398,7 +398,7 @@ Hands-free mode must never be the only way to complete an action.
 **API availability logic**
 
 - Check whether `NIVESH_TRANSCRIBE_URL` exists.
-- If configured, enable Nivesh transcription.
+- If configured, enable Nivesh transcription; use Sarvam for Auto-detect when `SARVAM_API_KEY` is available.
 - If unavailable, show a typed input option.
 - If browser speech recognition is supported, optionally provide it as another fallback.
 - Never prevent users from accessing the rest of the application because voice recognition is unavailable.

@@ -3,7 +3,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from sqlalchemy.orm import Session
-from app.core.db import Base, engine, SessionLocal
+from app.core.db import Base, engine, SessionLocal, ensure_algorithm_strategy_code_column
 from app.core.models import (
     User, Portfolio, Holding, Watchlist, WatchlistItem,
     MarketSymbol, MarketCandle, LedgerAccount, LedgerEntry,
@@ -189,6 +189,7 @@ def seed_database(db: Session) -> None:
 
 def run_seed():
     Base.metadata.create_all(bind=engine)
+    ensure_algorithm_strategy_code_column(engine)
     db = SessionLocal()
     try:
         seed_database(db)
