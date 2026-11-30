@@ -461,4 +461,13 @@
     width: 100%;
     margin: 4px 0 0;
   }
+
+  .intraday-table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .intraday-actions {
+    opacity: 1;
+  }
 }

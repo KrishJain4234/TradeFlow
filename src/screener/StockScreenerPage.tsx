@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Download, Edit2, Info, RefreshCw, Share2, Save } from 'lucide-react'
+import { Download, Edit2, Info, RefreshCw, Share2, Save, SlidersHorizontal } from 'lucide-react'
 import './screener.css'
 
 const API = import.meta.env.VITE_API_URL || (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:8000' : '')
@@ -165,6 +165,7 @@ export default function StockScreenerPage({ onBack }: { onBack: () => void }) {
     return sortBy === key ? 'sorted' : ''
   }
 
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
   const totalPages = Math.ceil(total / perPage)
   const start = (page - 1) * perPage + 1
   const end = Math.min(page * perPage, total)
@@ -176,7 +177,7 @@ export default function StockScreenerPage({ onBack }: { onBack: () => void }) {
   return (
     <div className="screener-shell">
       {/* ── Sidebar ───────────────────────────────────── */}
-      <aside className="screener-sidebar">
+      <aside className={`screener-sidebar ${mobileFiltersOpen ? 'mobile-open' : ''}`}>
         <div className="screener-filter-header">
           <span>{hasFilters ? 'Filters applied' : 'No filters applied'}</span>
           <button className="screener-reset-btn" onClick={resetFilters}>Reset all</button>
@@ -319,6 +320,14 @@ export default function StockScreenerPage({ onBack }: { onBack: () => void }) {
             <span className="screener-updated">
               <Info size={12} /> last updated at {asOfLabel}
             </span>
+            <button
+              type="button"
+              className={`screener-mobile-filter-btn ${mobileFiltersOpen ? 'active' : ''}`}
+              onClick={() => setMobileFiltersOpen(open => !open)}
+            >
+              <SlidersHorizontal size={13} />
+              {mobileFiltersOpen ? 'Hide filters' : 'Filters'}
+            </button>
             <button className="screener-export-btn">
               <Download size={13} /> Export
             </button>
