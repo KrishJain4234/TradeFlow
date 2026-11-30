@@ -242,8 +242,12 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
     }
     const requestLanguage = transcriptLanguage || (inputMethod === 'speech' ? detectedInputLanguage || (inputLanguage === 'auto' ? undefined : inputLanguage) : undefined) || language
     setVoiceProfile(recordVoiceQuery(prompt))
+    const history = messages
+      .slice(1)
+      .slice(-6)
+      .map(m => ({ role: m.role, content: m.text }))
     try {
-      const result = await fetch(`${API}/api/assistant`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text:prompt, language:requestLanguage, dictionary, input_method:inputMethod}) })
+      const result = await fetch(`${API}/api/assistant`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text:prompt, language:requestLanguage, dictionary, input_method:inputMethod, history}) })
       if (!result.ok) throw new Error('Assistant API error')
       const reply = await result.json() as Reply
       setMessages(current => [...current, {role:'assistant', text:reply.message, reply}])
