@@ -167,7 +167,9 @@ export default function MarketCategories({ onStocks, onLearn, onIpo }: MarketCat
   return (
     <section className="market-categories-section" aria-labelledby="market-categories-title">
       <div className="market-categories-heading">
-        <h2 id="market-categories-title">India’s stock market at your fingertips</h2>
+        <span className="section-kicker">EXPLORE THE MARKET</span>
+        <h2 id="market-categories-title">India's stock market at your words</h2>
+        <p>Explore stocks, discover investing guides, and see what TradeFlow is building next.</p>
       </div>
       <div className="market-category-grid">
         <div className="market-category-column">
