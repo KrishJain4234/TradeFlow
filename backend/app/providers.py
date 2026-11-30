@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import importlib.util
 import logging
+import math
 import os
 import platform
 import tempfile
@@ -287,17 +288,23 @@ def _yahoo_ticker(symbol: str):
 def market_snapshot(symbol: str) -> dict[str, Any]:
     ticker = resolve_provider_symbol(symbol)
     frame = _yahoo_ticker(symbol).history(period="5d", interval="1d", auto_adjust=False)
+    if not frame.empty and "Close" in frame:
+        frame = frame.dropna(subset=["Close"])
     if frame.empty:
         return {"available": False, "symbol": symbol, "message": "No market price data returned by the provider."}
     latest = frame.iloc[-1]
     previous = frame.iloc[-2] if len(frame.index) > 1 else latest
+    price = float(latest["Close"])
+    previous_close = float(previous["Close"])
+    if not (math.isfinite(price) and math.isfinite(previous_close)):
+        return {"available": False, "symbol": symbol, "message": "No finite market price data returned by the provider."}
     stamp = frame.index[-1]
     timestamp = stamp.isoformat() if hasattr(stamp, "isoformat") else str(stamp)
     return {
         "available": True, "symbol": symbol.upper(), "provider_symbol": ticker,
-        "price": float(latest["Close"]), "previous_close": float(previous["Close"]),
-        "change": float(latest["Close"] - previous["Close"]),
-        "change_percent": float((latest["Close"] - previous["Close"]) / previous["Close"] * 100) if previous["Close"] else None,
+        "price": price, "previous_close": previous_close,
+        "change": price - previous_close,
+        "change_percent": ((price - previous_close) / previous_close * 100) if previous_close else None,
         "data_timestamp": timestamp, "data_label": "Yahoo Finance prototype data; verify before use",
         "retrieved_at": datetime.now(timezone.utc).isoformat(),
     }
