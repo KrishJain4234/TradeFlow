@@ -13,10 +13,6 @@ class LoginRequest(BaseModel):
     password: str
 
 
-class HandsFreeUnlockRequest(BaseModel):
-    password: str = Field(min_length=1, max_length=128)
-
-
 class UserResponse(BaseModel):
     id: str
     name: str

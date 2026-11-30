@@ -148,9 +148,6 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
   const [listening, setListening] = useState(false)
   const [handsFree, setHandsFree] = useState(false)
   const [handsFreeUnlocked, setHandsFreeUnlocked] = useState(false)
-  const [unlockOpen, setUnlockOpen] = useState(false)
-  const [unlockPassword, setUnlockPassword] = useState('')
-  const [unlockBusy, setUnlockBusy] = useState(false)
   const [pendingHandsFreeOrder, setPendingHandsFreeOrder] = useState<PendingHandsFreeOrder | null>(null)
   const [busy, setBusy] = useState(false)
   const [placingOrder, setPlacingOrder] = useState(false)
@@ -345,20 +342,18 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
     return document.cookie.split('; ').find(item => item.startsWith('tradeflow_csrf='))?.split('=').slice(1).join('=') || ''
   }
 
-  async function unlockHandsFree(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setUnlockBusy(true); setNotice('')
+  async function enableHandsFree() {
+    setNotice('')
     try {
       const response = await fetch(`${API}/api/auth/hands-free/unlock`, {
         method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() },
-        body: JSON.stringify({ password: unlockPassword }),
       })
       const payload = await response.json().catch(() => ({})) as { detail?: string }
       if (!response.ok) throw new Error(payload.detail || 'Hands-free authorization failed.')
-      setHandsFreeUnlocked(true); handsFreeUnlockedRef.current = true; setUnlockOpen(false); setUnlockPassword(''); setHandsFree(true); handsFreeRef.current = true; startVoice()
+      setHandsFreeUnlocked(true); handsFreeUnlockedRef.current = true; setHandsFree(true); handsFreeRef.current = true; startVoice()
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Hands-free authorization failed.')
-    } finally { setUnlockBusy(false) }
+    }
   }
 
   function disableHandsFree() {
@@ -525,7 +520,7 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
       <label className="tfai-toggle-label" aria-label="Toggle hands-free mode">
         <Headphones size={15} />
         <span>Hands-free</span>
-        <button type="button" role="switch" aria-checked={handsFree} className={'tfai-toggle' + (handsFree ? ' tfai-toggle-on' : '')} onClick={() => handsFree ? disableHandsFree() : handsFreeUnlocked ? (setHandsFree(true), handsFreeRef.current = true, startVoice()) : setUnlockOpen(true)}>
+        <button type="button" role="switch" aria-checked={handsFree} className={'tfai-toggle' + (handsFree ? ' tfai-toggle-on' : '')} onClick={() => handsFree ? disableHandsFree() : handsFreeUnlocked ? (setHandsFree(true), handsFreeRef.current = true, startVoice()) : void enableHandsFree()}>
           <span className="tfai-toggle-thumb" />
         </button>
       </label>
@@ -565,8 +560,7 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
       ))}
     </div>
     <form className="tfai-composer" onSubmit={(event:FormEvent)=>{event.preventDefault();void send()}}><button type="button" className={listening?'tfai-recording':''} aria-label={listening?'Stop listening':'Start voice input'} onClick={()=>listening?stopVoice():startVoice()}>{listening?<span className="tfai-mic-bars" role="status" aria-label="Listening">{Array.from({length:7},(_,i)=><i key={i}/>)}</span>:<Mic size={17}/>}</button><input value={value} onChange={event=>{setValue(event.target.value);fromVoice.current=false}} placeholder="Ask about portfolio, markets, or navigate…" aria-label="Ask TradeFlow"/><button type="submit" disabled={!value.trim()||busy} aria-label="Send question"><Send size={15}/></button></form>
-    <footer className="tfai-safety">Hands-free orders require password unlock and a spoken confirmation. AI responses are for education only.</footer>
-    {unlockOpen && <div className="tfai-unlock-backdrop"><form className="tfai-unlock-dialog" onSubmit={unlockHandsFree}><button type="button" className="icon-button" onClick={() => setUnlockOpen(false)} aria-label="Close password prompt"><X size={17}/></button><span className="section-kicker">AUTHORIZED SESSION</span><h4>Unlock hands-free mode</h4><p>Enter your account password before voice commands can place an order.</p><label>Password<input type="password" autoFocus value={unlockPassword} onChange={event => setUnlockPassword(event.target.value)} required /></label><button type="submit" className="tfai-unlock-button" disabled={unlockBusy}>{unlockBusy ? 'Verifying…' : 'Unlock hands-free'}</button></form></div>}
+    <footer className="tfai-safety">Hands-free orders require an authenticated session and a spoken confirmation. AI responses are for education only.</footer>
     {apiPopup && (
       <div className="tfai-unlock-backdrop" role="dialog" aria-modal="true" aria-labelledby="tfai-api-popup-title">
         <div className="tfai-unlock-dialog">
