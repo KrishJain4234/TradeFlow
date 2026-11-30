@@ -373,7 +373,7 @@ def run_agent(
                 headers=providers._pollinations_headers(),
                 json={
                     "model": model,
-                    "max_tokens": 700,
+                    "max_tokens": 1500,
                     "messages": messages,
                     "tools": tools,
                     "tool_choice": "auto",
