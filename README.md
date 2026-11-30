@@ -72,6 +72,7 @@ src/                Root React + TypeScript + Vite SPA
   broker/           Broker workspace UI
 infra/modal/        Modal.com deployment script for Nivesh STT (nivesh_modal.py)
 docs/               SECURITY.md, UI_SPEC.md, voice-testing.md, nivesh-modal.md
+docs/model-artifacts/ Custom fine-tuned Whisper-Small LoRA & merged model specs/configs
 docker-compose.yml  Local 3-container stack (postgres + backend + frontend)
 ```
 
