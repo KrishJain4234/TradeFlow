@@ -381,8 +381,7 @@
   transition: opacity .12s ease;
 }
 
-.intraday-table tbody tr:hover .intraday-actions,
-.intraday-table tbody tr:first-child .intraday-actions {
+.intraday-table tbody tr:hover .intraday-actions {
   opacity: 1;
 }
 
@@ -404,16 +403,22 @@
 .intraday-actions .intraday-buy,
 .intraday-actions .intraday-sell {
   width: 44px;
-  border-color: transparent;
-  color: #fff;
+  border-color: #e8e8e8;
+  color: #555;
+  background: #fff;
   font-weight: 700;
+  transition: color .12s ease, background .12s ease, border-color .12s ease;
 }
 
-.intraday-actions .intraday-buy {
+.intraday-actions .intraday-buy:hover:not(:disabled) {
+  border-color: #13b98c;
+  color: #fff;
   background: #13b98c;
 }
 
-.intraday-actions .intraday-sell {
+.intraday-actions .intraday-sell:hover:not(:disabled) {
+  border-color: #ef5c4a;
+  color: #fff;
   background: #ef5c4a;
 }
 
@@ -421,6 +426,12 @@
   height: 150px;
   color: #777;
   text-align: center;
+}
+
+.intraday-order-message {
+  margin: 12px 2px 0;
+  color: #3f3f3f;
+  font-size: 12px;
 }
 
 .intraday-loading-row td {

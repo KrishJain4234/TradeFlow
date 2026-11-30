@@ -180,7 +180,7 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
     const requestLanguage = transcriptLanguage || (inputMethod === 'speech' ? detectedInputLanguage || (inputLanguage === 'auto' ? undefined : inputLanguage) : undefined) || language
     setVoiceProfile(recordVoiceQuery(prompt))
     try {
-      const result = await fetch(`${API}/api/assistant`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text:prompt, language:requestLanguage, dictionary, input_method:inputMethod}) })
+      const result = await fetch(`${API}/api/assistant`, { method:'POST', credentials:'include', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text:prompt, language:requestLanguage, dictionary, input_method:inputMethod}) })
       if (!result.ok) throw new Error('Assistant API error')
       const reply = await result.json() as Reply
       setMessages(current => [...current, {role:'assistant', text:reply.message, reply}])
@@ -218,6 +218,65 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
     }
   }
 
+  async function sendBrokerRequest(payload: Record<string, unknown>, messageIndex: number, fromHandsFree = false) {
+    if (placingOrder) return
+    const symbol = String(payload.symbol ?? '').trim().toUpperCase()
+    const side = String(payload.side ?? '').trim().toUpperCase()
+    const sellAll = Boolean(payload.sell_all)
+    const rawQty = payload.quantity != null ? Number(payload.quantity) : null
+    if (!symbol || !side || (!sellAll && (!rawQty || !Number.isInteger(rawQty) || rawQty < 1))) {
+      setNotice('Invalid broker order details. Please restate the symbol, side, and quantity.')
+      return
+    }
+    setPlacingOrder(true)
+    setNotice('')
+    try {
+      const response = await fetch(`${API}/api/orders/broker-request`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() },
+        credentials: 'include',
+        body: JSON.stringify({
+          symbol,
+          side,
+          quantity: sellAll && !rawQty ? null : rawQty,
+          sell_all: sellAll,
+          order_type: String(payload.order_type ?? 'MARKET').trim().toUpperCase(),
+        }),
+      })
+      const data = await response.json().catch(() => ({})) as {
+        detail?: string
+        order_id?: string
+        side?: string
+        symbol?: string
+        quantity?: number
+        estimated_total?: string | number
+      }
+      if (!response.ok) {
+        setNotice(response.status === 401 ? 'Please sign in to your demo account first so your broker can receive the request.' : (data.detail || 'Could not send request to broker.'))
+        return
+      }
+      const confirmText = `Sent to broker: ${data.side ?? side} ${data.quantity ?? rawQty ?? 'all'} ${data.symbol ?? symbol} (₹${Number(data.estimated_total ?? 0).toLocaleString('en-IN')}). Awaiting broker approval — you will be notified once approved.`
+      const confirmReply: Reply = {
+        intent: 'BROKER_REQUEST_SENT',
+        message: confirmText,
+        suggested_actions: [{ id: 'OPEN_PORTFOLIO', label: 'View portfolio' }],
+      }
+      setMessages(current => [
+        ...current.map((msg, idx) => (idx === messageIndex ? { ...msg, orderPlaced: true } : msg)),
+        { role: 'assistant', text: confirmText, reply: confirmReply },
+      ])
+      if (fromHandsFree) {
+        setNotice('Speaking confirmation…')
+        await speak(confirmText)
+        if (handsFreeRef.current && !speechBusy.current) window.setTimeout(startVoice, 250)
+      }
+    } catch {
+      setNotice('Unable to reach the broker order service. Ensure the backend is running.')
+    } finally {
+      setPlacingOrder(false)
+    }
+  }
+
   async function placeOrder(payload: Record<string, unknown>, messageIndex: number, fromHandsFree = false) {
     if (placingOrder) return
     const symbol = String(payload.symbol ?? '').trim().toUpperCase()
@@ -249,19 +308,26 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
         setNotice(data.detail || 'Could not place order.')
         return
       }
-      const confirmText = `Order placed: ${data.side ?? side} ${data.quantity ?? quantity} ${data.symbol ?? symbol} at ₹${Number(data.execution_price ?? 0).toLocaleString('en-IN')}. Your portfolio has been updated.`
+      const placedSymbol = (data.symbol ?? symbol).toUpperCase()
+      const confirmText = `Order placed: ${data.side ?? side} ${data.quantity ?? quantity} ${placedSymbol} at ₹${Number(data.execution_price ?? 0).toLocaleString('en-IN')}. Your portfolio has been updated.`
       const confirmReply: Reply = {
         intent: 'ORDER_PLACED',
         message: confirmText,
         ui_action: 'PORTFOLIO_UPDATED',
-        action_payload: data.holding ?? { symbol },
-        suggested_actions: [{ id: 'OPEN_PORTFOLIO', label: 'View portfolio' }],
+        action_payload: data.holding ?? { symbol: placedSymbol },
+        suggested_actions: [
+          ...(placedSymbol === 'RELIANCE' ? [{ id: 'OPEN_STOCK_RELIANCE', label: 'View Reliance page' }] : []),
+          { id: 'OPEN_PORTFOLIO', label: 'View portfolio' },
+        ],
       }
       setMessages(current => [
         ...current.map((msg, idx) => (idx === messageIndex ? { ...msg, orderPlaced: true } : msg)),
         { role: 'assistant', text: confirmText, reply: confirmReply },
       ])
       onPortfolioUpdate?.()
+      if (placedSymbol === 'RELIANCE') {
+        onNavigate?.('/stock/RELIANCE')
+      }
       if (fromHandsFree) {
         setNotice('Speaking order confirmation…')
         await speak(confirmText)
@@ -301,7 +367,7 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
   function startVoice() {
     if(forceBrowserVoice.current){startBrowserVoice();return}
     void fetch(`${API}/api/health`).then(result => result.json()).then(status => {
-      if (status.voice?.nivesh) void startNiveshRecording()
+      if (status.voice?.nivesh || status.voice?.sarvam_stt || status.voice?.sarvam) void startNiveshRecording()
       else startBrowserVoice()
     }).catch(() => startBrowserVoice())
   }
@@ -326,7 +392,7 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
         if (session.chunks.length > 5500) stopVoice()
       }
       source.connect(processor); processor.connect(silentGain); silentGain.connect(context.destination)
-      capture.current = session; setTranscript(''); setValue(''); setDetectedInputLanguage(null); setBrowserSpeechFallback(false); setNotice(inputLanguage === 'auto' ? 'Listening. Sarvam will detect the language, then Nivesh will transcribe your speech.' : `Listening in ${getLanguageOption(inputLanguage).name}.`); setListening(true)
+      capture.current = session; setTranscript(''); setValue(''); setDetectedInputLanguage(null); setBrowserSpeechFallback(false); setNotice(inputLanguage === 'auto' ? 'Listening. Nivesh will transcribe your speech and detect the language.' : `Listening in ${getLanguageOption(inputLanguage).name}.`); setListening(true)
     } catch { setNotice('Microphone access failed. Use browser speech or type your question.'); setListening(false) }
   }
 
@@ -405,7 +471,7 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
         setApiPopup({
           title: 'Voice Transcription API Not Configured',
           lines: [
-            'Neither NIVESH_TRANSCRIBE_URL (Modal Whisper) nor SARVAM_API_KEY (backup STT) is configured.',
+            'Neither NIVESH_TRANSCRIBE_URL (primary STT) nor SARVAM_API_KEY (backup STT) is configured.',
             'This endpoint transcribes spoken audio in English, Hindi, Kannada, Marathi, Gujarati, and Tamil into text for the assistant.',
             'Falling back to browser speech recognition or typed input.',
           ],
@@ -454,7 +520,7 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
     <div className="voice-panel-top"><div><span className="section-kicker">TRADEFLOW AI</span><h3>What would you like to know?</h3></div><button className="icon-button" onClick={onClose} aria-label="Close assistant"><X size={18}/></button></div>
     <div className="tfai-controls">
       <div className="tfai-lang-field"><span>Reply language</span><LanguageSelector value={language} onChange={setLanguage} /></div>
-      <label className="tfai-lang-field tfai-input-language"><span>Voice input</span><select aria-label="Voice input language" value={inputLanguage} onChange={event => setInputLanguage(event.target.value)} disabled={listening}><option value="auto">Auto-detect</option>{NIVESH_LANGUAGES.map(option => <option key={option.code} value={option.code}>{option.name}</option>)}</select><small>{detectedInputLanguage ? `${getLanguageOption(detectedInputLanguage).name} detected` : browserSpeechFallback ? 'Browser speech fallback' : inputLanguage === 'auto' ? 'Sarvam detection → Nivesh transcription' : 'Language hint for Nivesh'}</small></label>
+      <label className="tfai-lang-field tfai-input-language"><span>Voice input</span><select aria-label="Voice input language" value={inputLanguage} onChange={event => setInputLanguage(event.target.value)} disabled={listening}><option value="auto">Auto-detect</option>{NIVESH_LANGUAGES.map(option => <option key={option.code} value={option.code}>{option.name}</option>)}</select></label>
       <label className="tfai-toggle-label" aria-label="Toggle hands-free mode">
         <Headphones size={15} />
         <span>Hands-free</span>
@@ -472,18 +538,25 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
             <PortfolioSummaryCard reply={message.reply} />
           )}
           {message.reply?.action_payload && message.reply.ui_action !== 'PORTFOLIO_UPDATED' && (message.reply.action_payload as Record<string,unknown>).side != null && (
-            <small className="tfai-preview">Order preview · {String((message.reply.action_payload as Record<string,unknown>).side)} {String((message.reply.action_payload as Record<string,unknown>).quantity)} {String((message.reply.action_payload as Record<string,unknown>).symbol)} · {message.orderPlaced ? 'placed' : 'ready to confirm'}</small>
+            <small className="tfai-preview">
+              {(message.reply.action_payload as Record<string,unknown>).send_to_broker ? 'Broker request' : 'Order preview'} · {String((message.reply.action_payload as Record<string,unknown>).side)} {(message.reply.action_payload as Record<string,unknown>).quantity != null ? String((message.reply.action_payload as Record<string,unknown>).quantity) : 'ALL'} {String((message.reply.action_payload as Record<string,unknown>).symbol)} · {message.orderPlaced ? ((message.reply.action_payload as Record<string,unknown>).send_to_broker ? 'sent to broker' : 'placed') : 'ready to confirm'}
+            </small>
           )}
           {message.reply?.sources?.map((source,i)=><small className="tfai-source" key={i}>Source: {source.label}{source.timestamp ? ' · ' + source.timestamp : ''}</small>)}
           {message.role==='assistant' && <>
-            {message.reply?.suggested_actions?.map(action=><button key={action.id} className="tfai-action" disabled={action.id === 'REVIEW_ORDER' && (Boolean(message.orderPlaced) || placingOrder)} onClick={() => {
+            {message.reply?.suggested_actions?.map(action=><button key={action.id} className="tfai-action" disabled={(action.id === 'REVIEW_ORDER' || action.id === 'SEND_TO_BROKER') && (Boolean(message.orderPlaced) || placingOrder)} onClick={() => {
               if (action.id === 'OPEN_PORTFOLIO') { onNavigate?.('/portfolio'); onClose(); return }
+              if (action.id === 'OPEN_STOCK_RELIANCE') { onNavigate?.('/stock/RELIANCE'); onClose(); return }
+              if (action.id === 'SEND_TO_BROKER' && message.reply?.action_payload) {
+                void sendBrokerRequest(message.reply.action_payload, index)
+                return
+              }
               if (action.id === 'REVIEW_ORDER' && message.reply?.action_payload) {
                 void placeOrder(message.reply.action_payload, index)
                 return
               }
               setNotice('"' + action.label + '" is available as a suggestion.')
-            }}>{action.id === 'REVIEW_ORDER' && message.orderPlaced ? 'Order placed' : action.label}</button>)}
+            }}>{action.id === 'REVIEW_ORDER' && message.orderPlaced ? 'Order placed' : action.id === 'SEND_TO_BROKER' && message.orderPlaced ? 'Sent to broker' : action.label}</button>)}
             <button className="tfai-listen" onClick={() => speak(message.text,message.reply?.response_language||'en')}><Play size={12}/> Listen</button>
           </>}
         </article>

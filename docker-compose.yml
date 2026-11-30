@@ -60,8 +60,19 @@ services:
     depends_on:
       - backend
     volumes:
-      - ./:/app
-      - /app/node_modules
+      # Targeted mounts — only what Vite needs to watch/serve in dev.
+      # Avoids polling backend/, .git/, .venv/, dist/ over the slow
+      # Docker Desktop Windows↔Linux bind-mount FS layer.
+      - ./src:/app/src
+      - ./public:/app/public
+      - ./index.html:/app/index.html
+      - ./vite.config.ts:/app/vite.config.ts
+      - ./package.json:/app/package.json
+      - ./tsconfig.json:/app/tsconfig.json
+      - ./tsconfig.app.json:/app/tsconfig.app.json
+      - ./tsconfig.node.json:/app/tsconfig.node.json
+      - ./tailwind.config.js:/app/tailwind.config.js
+      - ./postcss.config.js:/app/postcss.config.js
 
 volumes:
   postgres_data:

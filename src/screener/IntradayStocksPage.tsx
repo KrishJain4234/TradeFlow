@@ -28,6 +28,12 @@ type MacdFilter = 'all' | 'bullish' | 'bearish'
 const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const integer = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 })
 
+function csrfToken() {
+  return document.cookie.split('; ').find(item => item.startsWith('tradeflow_csrf='))?.split('=').slice(1).join('=') || ''
+}
+
+type OrderPreview = { order_id: string; version: number; payload_hash: string; symbol: string; side: string; quantity: number; estimated_total: number; status: string }
+
 function percentage(value: number | null) {
   if (value == null) return '—'
   return `${value > 0 ? '+' : ''}${value.toFixed(2)}%`
@@ -83,6 +89,8 @@ export default function IntradayStocksPage() {
   const [macdFilter, setMacdFilter] = useState<MacdFilter>('all')
   const [sortKey, setSortKey] = useState<SortKey>('return_1d')
   const [sortDescending, setSortDescending] = useState(true)
+  const [orderBusy, setOrderBusy] = useState<string | null>(null)
+  const [orderMessage, setOrderMessage] = useState('')
   const request = useRef<AbortController | null>(null)
   const pollTimer = useRef<number | null>(null)
   const pollCount = useRef(0)
@@ -188,6 +196,38 @@ export default function IntradayStocksPage() {
     setPerformanceFilter('all')
     setRsiFilter('all')
     setMacdFilter('all')
+  }
+
+  async function placeIntradayOrder(row: StockRow, side: 'BUY' | 'SELL') {
+    if (orderBusy) return
+    const action = side === 'BUY' ? 'Buy' : 'Sell'
+    if (!window.confirm(`${action} 1 share of ${row.symbol} at the current market price?`)) return
+    setOrderBusy(`${row.symbol}:${side}`)
+    setOrderMessage('')
+    try {
+      const previewResponse = await fetch(`${API}/api/orders/preview`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() },
+        body: JSON.stringify({ symbol: row.symbol, side, quantity: 1, order_type: 'MARKET' }),
+      })
+      const previewPayload = await previewResponse.json().catch(() => ({})) as { detail?: string } & Partial<OrderPreview>
+      if (!previewResponse.ok) throw new Error(previewPayload.detail || 'The order could not be prepared.')
+      const approvalResponse = await fetch(`${API}/api/orders/${previewPayload.order_id}/approve`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken(), 'Idempotency-Key': crypto.randomUUID() },
+        body: JSON.stringify({ version: previewPayload.version, payload_hash: previewPayload.payload_hash, method: 'UI' }),
+      })
+      const approvalPayload = await approvalResponse.json().catch(() => ({})) as { detail?: string } & Partial<OrderPreview>
+      if (!approvalResponse.ok) throw new Error(approvalPayload.detail || 'The order could not be executed.')
+      window.dispatchEvent(new CustomEvent('portfolio:voice-updated'))
+      setOrderMessage(`${action} order filled for ${row.symbol}. Your portfolio has been updated.`)
+    } catch (reason) {
+      setOrderMessage(reason instanceof Error ? reason.message : 'The order could not be completed.')
+    } finally {
+      setOrderBusy(null)
+    }
   }
 
   function sortLabel(key: SortKey, label: string) {
@@ -305,8 +345,8 @@ export default function IntradayStocksPage() {
                         <td><PerformanceTrack value={row.return_52w} /></td>
                         <td className="intraday-actions">
                           <button aria-label={`Bookmark ${row.symbol}`} title="Bookmark for later" disabled><Bookmark size={16} /></button>
-                          <button className="intraday-buy" title="Broker order placement is not connected" disabled>B</button>
-                          <button className="intraday-sell" title="Broker order placement is not connected" disabled>S</button>
+                          <button className="intraday-buy" title={`Buy 1 share of ${row.symbol}`} onClick={() => void placeIntradayOrder(row, 'BUY')} disabled={orderBusy !== null}>B</button>
+                          <button className="intraday-sell" title={`Sell 1 share of ${row.symbol}`} onClick={() => void placeIntradayOrder(row, 'SELL')} disabled={orderBusy !== null}>S</button>
                         </td>
                       </tr>
                     )
@@ -314,6 +354,7 @@ export default function IntradayStocksPage() {
           </tbody>
         </table>
       </div>
+      {orderMessage && <p className="intraday-order-message" role="status">{orderMessage}</p>}
       <p className="intraday-disclaimer">Market data may be delayed. RSI and MACD are computed from available daily price history and are not investment recommendations.</p>
     </section>
   )

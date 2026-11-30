@@ -6,5 +6,9 @@
   {
     "intent": "market_research",
     "query": "company overview of infosys"
+  },
+  {
+    "intent": "market_research",
+    "query": "why did reliance shares fall today?"
   }
 ]

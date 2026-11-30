@@ -6,11 +6,15 @@ import json
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
+from sqlalchemy.orm import Session
 
 from . import providers
 from .agent import is_in_scope_query, resolve_mutual_fund_route, run_agent
+from .auth.deps import get_optional_current_user
+from .core.db import get_db
+from .core.models import Holding, Portfolio, User
 from .limits import enforce_rate_limit
 
 router = APIRouter()
@@ -51,8 +55,8 @@ ALIASES = {
     "maruti": "MARUTI", "maruti suzuki": "MARUTI",
 }
 ACTION_WORDS = {
-    "buy": "BUY", "purchase": "BUY", "kharido": "BUY", "kharidna": "BUY", "खरीदो": "BUY", "खरीदना": "BUY",
-    "sell": "SELL", "becho": "SELL", "bechna": "SELL", "बेचो": "SELL", "बेचना": "SELL",
+    "buy": "BUY", "purchase": "BUY", "kharid": "BUY", "kharido": "BUY", "kharidna": "BUY", "खरीदो": "BUY", "खरीदना": "BUY",
+    "sell": "SELL", "bech": "SELL", "becho": "SELL", "bechna": "SELL", "बेच": "SELL", "बेचो": "SELL", "बेचना": "SELL",
 }
 NUMBER_WORDS = {
     "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
@@ -374,6 +378,8 @@ def _detect_navigation_intent(folded: str) -> tuple[str, str] | None:
         return ("Portfolio", "/portfolio")
     if has_nav_cue and any(word in folded for word in ("screener", "stock screener")):
         return ("Stock Screener", "/screener")
+    if has_nav_cue and any(word in folded for word in ("reliance", "ril")):
+        return ("Reliance Industries", "/stock/RELIANCE")
     if has_nav_cue and any(word in folded for word in ("markets", "market quotes")):
         return ("Markets", "/markets")
     if any(phrase in folded for phrase in ("go home", "open home", "go to dashboard", "back to home", "back to dashboard")):
@@ -503,6 +509,8 @@ def _extract_local_intent(
     dictionary: dict[str, str],
     translation_path: str,
     allow_incomplete_trade: bool,
+    db: Session | None = None,
+    user: User | None = None,
 ) -> dict | None:
     folded = normalized.casefold()
     currencies = re.findall(r"(?:₹|rs\.?\s*)(\d[\d,]*(?:\.\d+)?)|\b(\d[\d,]*(?:\.\d+)?)\s*(?:rupees?|inr|रुपये|रुपया)\b", normalized, flags=re.IGNORECASE)
@@ -560,6 +568,44 @@ def _extract_local_intent(
         symbol = resolve_symbol(folded, dictionary)
         qtys = list(re.finditer(r"(?<!\w)(\d{1,15}(?:\.\d{1,15})?)\s*(?:shares?|units?|stocks?|शेयर(?:ों)?|षेअर्स?|शेअર્સ?|ಷೇರು(?:ಗಳನ್ನು|ಗಳು|ಗಳ)?|શેર(?:ને|ો)?|பங்குகள(?:ை)?|பங்குகள்)(?=$|\s|[,.;!?])", normalized, re.IGNORECASE))
         qty = qtys[0] if len(qtys) == 1 else None
+        is_broker = any(tok in folded for tok in ("broker", "ब्रोकर", "sub-broker", "subbroker")) or any(
+            tok in original.casefold() for tok in ("broker", "ब्रोकर", "sub-broker", "subbroker")
+        )
+        is_all = any(
+            re.search(rf"(?<![a-z0-9_]){re.escape(tok)}(?![a-z0-9_])", folded) if tok.isascii() else tok in folded
+            for tok in ("all", "sab", "saare", "poora", "pura", "entire", "सब", "सभी", "सारे", "पूरे", "पूरा")
+        ) or any(
+            tok in original.casefold()
+            for tok in ("sab ", " sab", "saare", "सब", "सभी", "सारे")
+        )
+        if is_broker and symbol:
+            parsed_qty = int(float(qty.group(1))) if (qty and float(qty.group(1)) > 0 and float(qty.group(1)).is_integer()) else None
+            if parsed_qty is not None or (side == "SELL" and is_all):
+                resolved_qty = parsed_qty
+                if resolved_qty is None and is_all and db is not None and user is not None:
+                    port = db.query(Portfolio).filter(Portfolio.user_id == user.id).first()
+                    if port:
+                        h = db.query(Holding).filter(Holding.portfolio_id == port.id, Holding.symbol == symbol).first()
+                        if h and h.quantity > 0:
+                            resolved_qty = int(h.quantity)
+                qty_label = f"all {resolved_qty}" if (is_all and resolved_qty) else ("all" if is_all else str(resolved_qty))
+                return response(
+                    "BROKER_ORDER_REQUEST",
+                    f"Prepared broker request to {side.lower()} {qty_label} shares of {symbol}. Confirm below to send it to your broker for approval.",
+                    language,
+                    **base,
+                    action_type="SEND_TO_BROKER",
+                    action_payload={
+                        "symbol": symbol,
+                        "side": side,
+                        "quantity": resolved_qty,
+                        "sell_all": bool(is_all and side == "SELL"),
+                        "send_to_broker": True,
+                    },
+                    requires_approval=True,
+                    extracted_entities={"symbol": symbol, "side": side, "quantity": resolved_qty, "sell_all": bool(is_all)},
+                    suggested_actions=[{"id": "SEND_TO_BROKER", "label": "Send request to broker"}],
+                )
         if symbol and qty and float(qty.group(1)) > 0 and float(qty.group(1)).is_integer():
             return response("TRADE_ORDER", f"Prepared {side.lower()} order for {int(float(qty.group(1)))} shares of {symbol}. Confirm below to place the order and update your portfolio.", language, **base, action_type="PREPARE_ORDER", action_payload={"symbol": symbol, "side": side, "quantity": int(float(qty.group(1)))}, requires_approval=True, extracted_entities={"symbol": symbol, "side": side, "quantity": int(float(qty.group(1)))}, suggested_actions=[{"id": "REVIEW_ORDER", "label": "Confirm & place order"}])
         if allow_incomplete_trade and not live_ai_enabled:
@@ -582,7 +628,14 @@ def _extract_local_intent(
 
 
 @router.post("/api/assistant")
-def assistant(request: AssistantRequest, http_request: Request):
+def assistant(
+    request: AssistantRequest,
+    http_request: Request,
+    db: Session | None = Depends(get_db),
+    user: User | None = Depends(get_optional_current_user),
+):
+    db_session = db if isinstance(db, Session) else None
+    current_user = user if isinstance(user, User) else None
     enforce_rate_limit(http_request, "assistant", 30)
     original = request.text.strip()
     language = request.language if request.language in LANGUAGES else "en"
@@ -621,6 +674,8 @@ def assistant(request: AssistantRequest, http_request: Request):
         request.dictionary,
         translation_path=local_path,
         allow_incomplete_trade=(language == "en"),
+        db=db_session,
+        user=current_user,
     )
     if local_match is not None:
         return local_match
@@ -651,6 +706,8 @@ def assistant(request: AssistantRequest, http_request: Request):
             request.dictionary,
             translation_path=translation_path,
             allow_incomplete_trade=True,
+            db=db_session,
+            user=current_user,
         )
         if translated_match is not None:
             return translated_match

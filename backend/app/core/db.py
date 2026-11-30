@@ -4,9 +4,17 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
 from app.core.config import settings
 
-db_url = settings.DATABASE_URL
-if db_url.startswith("postgres://"):
-    db_url = db_url.replace("postgres://", "postgresql://", 1)
+
+def normalize_database_url(url: str) -> str:
+    scheme, separator, remainder = url.partition("://")
+    if separator:
+        normalized_scheme = scheme.lower()
+        if normalized_scheme in {"postgres", "postgresql", "postgresql+psycopg"}:
+            return f"postgresql+psycopg2://{remainder}"
+    return url
+
+
+db_url = normalize_database_url(settings.DATABASE_URL)
 
 parsed = urlparse(db_url)
 host = (parsed.hostname or "").lower()

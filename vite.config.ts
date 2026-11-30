@@ -9,7 +9,19 @@ export default defineConfig(({ mode }) => {
     server: {
       watch: {
         usePolling: env.VITE_USE_POLLING === 'true',
-        interval: 500,
+        interval: 1500,
+        // Only watch frontend source files — avoids polling backend/,
+        // .git/, .venv/, dist/ over the slow Docker Desktop bind mount.
+        ignored: [
+          '**/node_modules/**',
+          '**/.git/**',
+          '**/.venv/**',
+          '**/venv/**',
+          '**/backend/**',
+          '**/dist/**',
+          '**/__pycache__/**',
+          '**/docs/**',
+        ],
       },
     },
   }

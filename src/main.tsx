@@ -12,6 +12,7 @@ import StockScreenerPage from './screener/StockScreenerPage'
 import IntradayStocksPage from './screener/IntradayStocksPage'
 import BrokerWorkspace from './broker/BrokerWorkspace'
 import AlgorithmsPage from './algorithms/AlgorithmsPage'
+import RelianceStockPage from './market/RelianceStockPage'
 import {
   Activity, ArrowUpRight, AudioLines, Bell, ChevronDown,
   CircleDollarSign, Command, Gem, Globe2, GraduationCap, LayoutGrid, LineChart,
@@ -30,6 +31,7 @@ const DEMO_SESSION_KEY = 'tradeflow-demo-session'
 
 type Market = { name: string; value: string; delta: string; positive?: boolean }
 type LiveMarketQuote = { symbol: string; price: number; change_percent: number | null }
+type AppNotification = { id: string; type: string; message: string; read_at: string | null; created_at: string }
 
 const markets: Market[] = [
   { name: 'NIFTY 50', value: '25,607.20', delta: '1.07%' },
@@ -97,6 +99,121 @@ function MarketTicker() {
 
 function MarketCard({ market }: { market: Market }) {
   return <div className="market-card"><div className="market-card-top"><span>{market.name}</span><span className="market-dot" /></div><strong>{market.value}</strong><em className={market.positive ? 'up' : 'down'}>{market.positive ? '▲' : '▼'} {market.delta}</em></div>
+}
+
+function NotificationsMenu({ isDemoLoggedIn, onOpenPortfolio, onLogin }: {
+  isDemoLoggedIn: boolean
+  onOpenPortfolio: () => void
+  onLogin: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [items, setItems] = useState<AppNotification[]>([])
+  const ref = useRef<HTMLDivElement>(null)
+  const seenApprovals = useRef<Set<string>>(new Set())
+
+  function getCsrf() {
+    return document.cookie.split('; ').find(c => c.startsWith('tradeflow_csrf='))?.split('=').slice(1).join('=') || ''
+  }
+
+  async function fetchNotifications() {
+    if (!isDemoLoggedIn) return
+    try {
+      const res = await fetch(`${API}/api/notifications`, { credentials: 'include' })
+      if (!res.ok) return
+      const data = await res.json() as AppNotification[]
+      let hasNewApproval = false
+      for (const n of data) {
+        if (n.type === 'BROKER_APPROVAL' && !seenApprovals.current.has(n.id)) {
+          if (seenApprovals.current.size > 0) hasNewApproval = true
+          seenApprovals.current.add(n.id)
+        }
+      }
+      if (hasNewApproval) {
+        window.dispatchEvent(new CustomEvent('portfolio:voice-updated'))
+      }
+      setItems(data)
+    } catch { /* ignore polling errors */ }
+  }
+
+  useEffect(() => {
+    if (!isDemoLoggedIn) { setItems([]); seenApprovals.current.clear(); return }
+    void fetchNotifications()
+    const id = window.setInterval(() => { void fetchNotifications() }, 30000)
+    return () => window.clearInterval(id)
+  }, [isDemoLoggedIn])
+
+  useEffect(() => {
+    if (!open) return
+    void fetchNotifications()
+    function handleClick(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('mousedown', handleClick)
+    return () => document.removeEventListener('mousedown', handleClick)
+  }, [open])
+
+  async function markRead(notif: AppNotification) {
+    if (!notif.read_at) {
+      try {
+        await fetch(`${API}/api/notifications/${notif.id}/read`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'X-CSRF-Token': getCsrf() },
+        })
+        setItems(prev => prev.map(n => n.id === notif.id ? { ...n, read_at: new Date().toISOString() } : n))
+      } catch { /* ignore */ }
+    }
+    if (notif.type === 'BROKER_APPROVAL') {
+      setOpen(false)
+      window.dispatchEvent(new CustomEvent('portfolio:voice-updated'))
+      onOpenPortfolio()
+    }
+  }
+
+  const unreadCount = items.filter(n => !n.read_at).length
+
+  return (
+    <div className="acct-menu-wrap" ref={ref}>
+      <button
+        className="notif-button"
+        aria-label="Notifications"
+        aria-expanded={open}
+        onClick={() => isDemoLoggedIn ? setOpen(v => !v) : onLogin()}
+      >
+        <Bell size={18} />
+        {unreadCount > 0 && <span className="notif-badge">{unreadCount}</span>}
+      </button>
+      {open && (
+        <div className="acct-dropdown notif-dropdown" role="menu">
+          <div className="notif-dropdown-head">
+            <strong>Notifications</strong>
+            <button type="button" className="notif-refresh-btn" onClick={() => void fetchNotifications()}>Refresh</button>
+          </div>
+          <div className="acct-dropdown-divider" />
+          {items.length === 0 ? (
+            <div className="notif-empty">No notifications yet.</div>
+          ) : (
+            <div className="notif-list">
+              {items.slice(0, 12).map(n => (
+                <button
+                  key={n.id}
+                  type="button"
+                  className={`notif-item${n.read_at ? '' : ' notif-unread'}`}
+                  onClick={() => void markRead(n)}
+                >
+                  <span className="notif-dot" />
+                  <div>
+                    <p>{n.message}</p>
+                    <small>{new Date(n.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</small>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
 }
 
 function VoiceButton({ onClick }: { onClick: () => void }) {
@@ -229,6 +346,7 @@ function Nav({ onMenu, menuOpen, onVoice, onPortfolio, onMarkets, onScreener, on
         </nav>
         <div className="nav-actions">
           <VoiceButton onClick={onVoice} />
+          <NotificationsMenu isDemoLoggedIn={isDemoLoggedIn} onOpenPortfolio={onPortfolio} onLogin={onLogin} />
           <AccountMenu isDemoLoggedIn={isDemoLoggedIn} onVoiceProfile={onVoiceProfile} onLogout={onLogout} onLogin={onLogin} />
         </div>
         <button className="mobile-menu-button" aria-label="Open menu" onClick={onMenu}><LayoutGrid size={21} /></button>
@@ -404,7 +522,6 @@ function Hero({ onVoice, onMarkets }: { onVoice: () => void; onMarkets: () => vo
         <button className="primary-button" onClick={onVoice}><Mic size={18} />Ask your first question</button>
         <button className="secondary-button" onClick={onMarkets}>Explore markets <ArrowUpRight size={17} /></button>
       </div>
-      <div className="hero-trust"><ShieldCheck size={14} /><span>Secure by design</span><span className="hero-trust-sep" /><Sparkles size={14} /><span>Built for long-term wealth</span></div>
     </div>
     <div className="hero-visual">
       <div className="orb orb-one" /><div className="orb orb-two" /><div className="hero-grid" />
@@ -676,21 +793,28 @@ function App() {
   const [algorithmsOpen, setAlgorithmsOpen] = useState(false)
   const [selectedFundSlug, setSelectedFundSlug] = useState<string | null>(null)
   const [activeNav, setActiveNav] = useState('Home')
+  const [stockDetailSymbol, setStockDetailSymbol] = useState<string | null>(null)
 
-  const showPortfolio = () => { setActiveNav('Portfolio'); setPortfolioOpen(true); setAlgorithmsOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setIpoOpen(false); setMarketMode(null); setBrokerOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const showPortfolio = () => { setActiveNav('Portfolio'); setPortfolioOpen(true); setAlgorithmsOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setIpoOpen(false); setMarketMode(null); setBrokerOpen(false); setStockDetailSymbol(null); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   const openPortfolio = () => {
     if (!isDemoLoggedIn) { setLoginOpen(true); return }
     showPortfolio()
   }
-  const openBroker = () => { setActiveNav('Broker'); setBrokerOpen(true); setAlgorithmsOpen(false); setIpoOpen(false); setMarketMode(null); setPortfolioOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const openAlgorithms = () => { setActiveNav('Algorithms'); setAlgorithmsOpen(true); setBrokerOpen(false); setIpoOpen(false); setMarketMode(null); setPortfolioOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const openMarket = (mode: 'stocks' | 'screener') => { setActiveNav(mode === 'screener' ? 'Screener' : 'Markets'); setMarketMode(mode); setAlgorithmsOpen(false); setIpoOpen(false); setBrokerOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const openIntraday = () => { setActiveNav('Stocks'); setMarketMode('intraday'); setAlgorithmsOpen(false); setIpoOpen(false); setBrokerOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const openLearn = () => { setActiveNav('Learn'); setLearnOpen(true); setAlgorithmsOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setMutualFundsOpen(false); setIpoOpen(false); setMarketMode(null); setBrokerOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const openMutualFunds = (slug: string | null = null) => { setActiveNav('Markets'); setMutualFundsOpen(true); setSelectedFundSlug(slug); setAlgorithmsOpen(false); setLearnOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setIpoOpen(false); setMarketMode(null); setBrokerOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const openIpo = () => { setActiveNav('Stocks'); setIpoOpen(true); setMutualFundsOpen(false); setSelectedFundSlug(null); setAlgorithmsOpen(false); setLearnOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setMarketMode(null); setBrokerOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const openHome = () => { setActiveNav('Home'); setPortfolioOpen(false); setAlgorithmsOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setIpoOpen(false); setMarketMode(null); setBrokerOpen(false); setSelectedFundSlug(null); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const openVoiceProfile = () => { setActiveNav('Home'); setVoiceProfileOpen(true); setAlgorithmsOpen(false); setPortfolioOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setIpoOpen(false); setBrokerOpen(false); setSelectedFundSlug(null); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openBroker = () => { setActiveNav('Broker'); setBrokerOpen(true); setAlgorithmsOpen(false); setIpoOpen(false); setMarketMode(null); setPortfolioOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setStockDetailSymbol(null); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openAlgorithms = () => { setActiveNav('Algorithms'); setAlgorithmsOpen(true); setBrokerOpen(false); setIpoOpen(false); setMarketMode(null); setPortfolioOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setStockDetailSymbol(null); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openMarket = (mode: 'stocks' | 'screener') => { setActiveNav(mode === 'screener' ? 'Screener' : 'Markets'); setMarketMode(mode); setAlgorithmsOpen(false); setIpoOpen(false); setBrokerOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setStockDetailSymbol(null); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openIntraday = () => { setActiveNav('Stocks'); setMarketMode('intraday'); setAlgorithmsOpen(false); setIpoOpen(false); setBrokerOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setStockDetailSymbol(null); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openLearn = () => { setActiveNav('Learn'); setLearnOpen(true); setAlgorithmsOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setMutualFundsOpen(false); setIpoOpen(false); setMarketMode(null); setBrokerOpen(false); setStockDetailSymbol(null); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openMutualFunds = (slug: string | null = null) => { setActiveNav('Markets'); setMutualFundsOpen(true); setSelectedFundSlug(slug); setAlgorithmsOpen(false); setLearnOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setIpoOpen(false); setMarketMode(null); setBrokerOpen(false); setStockDetailSymbol(null); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openIpo = () => { setActiveNav('Stocks'); setIpoOpen(true); setMutualFundsOpen(false); setSelectedFundSlug(null); setAlgorithmsOpen(false); setLearnOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setMarketMode(null); setBrokerOpen(false); setStockDetailSymbol(null); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openHome = () => { setActiveNav('Home'); setPortfolioOpen(false); setAlgorithmsOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setIpoOpen(false); setMarketMode(null); setBrokerOpen(false); setSelectedFundSlug(null); setStockDetailSymbol(null); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openVoiceProfile = () => { setActiveNav('Home'); setVoiceProfileOpen(true); setAlgorithmsOpen(false); setPortfolioOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setIpoOpen(false); setBrokerOpen(false); setSelectedFundSlug(null); setStockDetailSymbol(null); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openStockDetail = (symbol: string) => {
+    setActiveNav('Stocks')
+    setStockDetailSymbol(symbol.toUpperCase())
+    setAlgorithmsOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setIpoOpen(false); setMarketMode(null); setBrokerOpen(false); setSelectedFundSlug(null); setMenuOpen(false)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
   const handleAskVoice = (prompt = '') => { setVoicePrompt(prompt); setVoiceOpen(true) }
   const handleAiNavigate = (routeTarget: string) => {
     if (routeTarget.startsWith('/mutual-funds/')) {
@@ -707,6 +831,7 @@ function App() {
     if (routeTarget === '/learn') { openLearn(); return }
     if (routeTarget === '/voice-profile') { openVoiceProfile(); return }
     if (routeTarget === '/home' || routeTarget === '/') { openHome() }
+    if (routeTarget.startsWith('/stock/')) { openStockDetail(routeTarget.replace('/stock/', '')); return }
   }
   // Called by VoiceAssistant when AI mutates the demo portfolio
   const handlePortfolioVoiceUpdate = () => {
@@ -729,7 +854,9 @@ function App() {
     <MarketTicker />
     <Nav menuOpen={menuOpen} onMenu={() => setMenuOpen(value => !value)} onVoice={() => handleAskVoice()} onPortfolio={openPortfolio} onMarkets={() => openMarket('stocks')} onScreener={() => openMarket('screener')} onAlgorithms={openAlgorithms} onIntraday={openIntraday} onIpo={openIpo} onBroker={openBroker} onLearn={openLearn} onMutualFunds={() => openMutualFunds(null)} onHome={openHome} isDemoLoggedIn={isDemoLoggedIn} onVoiceProfile={openVoiceProfile} onLogout={handleLogout} onLogin={() => setLoginOpen(true)} />
     <main>
-      {algorithmsOpen
+      {stockDetailSymbol === 'RELIANCE'
+        ? <RelianceStockPage onBack={openHome} onVoiceBuy={() => handleAskVoice('Buy 5 shares of Reliance')} />
+        : algorithmsOpen
         ? <AlgorithmsPage onAskVoice={handleAskVoice} onLogin={() => setLoginOpen(true)} />
         : learnOpen
         ? <LearnPage onAskVoice={handleAskVoice} onBackHome={openHome} />

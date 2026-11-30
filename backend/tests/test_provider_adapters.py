@@ -30,74 +30,57 @@ class ProviderAdapterTests(unittest.TestCase):
         self.assertEqual(call.kwargs["json"], {"audio": audio, "language": "auto", "dictionary": {"my Reliance": "RELIANCE"}})
 
     def test_nivesh_requires_modal_configuration_and_wav(self):
-        with patch.dict(os.environ, {"NIVESH_TRANSCRIBE_URL": ""}, clear=True):
+        with patch.dict(os.environ, {"NIVESH_TRANSCRIBE_URL": ""}, clear=True), patch.object(
+            providers.settings, "NIVESH_TRANSCRIBE_URL", ""
+        ):
             with self.assertRaises(RuntimeError):
                 providers.nivesh_transcribe("UklGRg==", "en", {})
         with patch.dict(os.environ, {"NIVESH_TRANSCRIBE_URL": "https://nivesh.modal.run"}):
             with self.assertRaises(ValueError):
                 providers.nivesh_transcribe("d2VibQ==", "en", {})
 
-    def test_sarvam_uses_saaras_to_detect_language(self):
-        audio_bytes = b"RIFF-wav-audio"
-        audio = base64.b64encode(audio_bytes).decode()
-        response = MagicMock()
-        response.json.return_value = {"language_code": "hi-IN"}
-        with patch.dict(os.environ, {"SARVAM_API_KEY": "server-only", "SARVAM_STT_MODEL": "saaras:v4"}), patch(
-            "app.providers.httpx.post", return_value=response
-        ) as post:
-            language = providers.sarvam_detect_language(audio)
-
-        self.assertEqual(language, "hi")
-        self.assertEqual(post.call_args.args[0], "https://api.sarvam.ai/speech-to-text")
-        self.assertEqual(post.call_args.kwargs["headers"]["api-subscription-key"], "server-only")
-        self.assertEqual(
-            post.call_args.kwargs["data"],
-            {"model": "saaras:v4", "language_code": "unknown", "mode": "transcribe"},
-        )
-        self.assertEqual(post.call_args.kwargs["files"]["file"][1], audio_bytes)
-
-    def test_sarvam_detects_auto_language_before_nivesh_transcription(self):
-        audio = "UklGR" + base64.b64encode(b"audio-bytes").decode()
-        with patch("app.providers.sarvam_detect_language", return_value="hi") as detect, patch(
-            "app.providers.nivesh_transcribe",
-            return_value={"text": "खरीदो", "language": "hi", "provider": "Nivesh"},
-        ) as transcribe:
-            result = providers.transcribe_audio(audio, "auto", {"मेरी कंपनी": "INFY"})
-
-        detect.assert_called_once_with(audio)
-        transcribe.assert_called_once_with(audio, "hi", {"मेरी कंपनी": "INFY"})
-        self.assertEqual(result["provider"], "Nivesh")
-        self.assertEqual(result["language"], "hi")
-        self.assertEqual(result["language_detection_provider"], "sarvam")
-
-    def test_sarvam_detection_failure_falls_back_to_nivesh_auto_detection(self):
+    def test_nivesh_is_primary_for_transcription(self):
         audio = "UklGR" + base64.b64encode(b"audio-bytes").decode()
         expected = {"text": "खरीदो", "language": "hi", "provider": "Nivesh"}
-        with patch("app.providers.sarvam_detect_language", side_effect=RuntimeError("detection unavailable")), patch(
+        with patch.dict(os.environ, {"SARVAM_API_KEY": "server-only", "NIVESH_TRANSCRIBE_URL": "https://nivesh.modal.run"}), patch(
             "app.providers.nivesh_transcribe", return_value=expected
-        ) as transcribe:
-            result = providers.transcribe_audio(audio, "auto", {})
-        transcribe.assert_called_once_with(audio, "auto", {})
+        ) as nivesh, patch("app.providers.sarvam_transcribe") as sarvam:
+            result = providers.transcribe_audio(audio, "auto", {"मेरी कंपनी": "INFY"})
+
+        nivesh.assert_called_once_with(audio, "auto", {"मेरी कंपनी": "INFY"})
+        sarvam.assert_not_called()
         self.assertEqual(result, expected)
 
-    def test_invalid_audio_does_not_fall_back_to_nivesh(self):
-        with patch("app.providers.sarvam_detect_language", side_effect=ValueError("invalid WAV")), patch(
-            "app.providers.nivesh_transcribe"
-        ) as transcribe:
-            with self.assertRaisesRegex(ValueError, "invalid WAV"):
-                providers.transcribe_audio("not-wav", "auto", {})
-        transcribe.assert_not_called()
-
-    def test_manual_language_skips_sarvam_detection(self):
+    def test_nivesh_failure_falls_back_to_sarvam_when_configured(self):
         audio = "UklGR" + base64.b64encode(b"audio-bytes").decode()
-        expected = {"text": "Buy 10 shares", "language": "en", "provider": "Nivesh"}
-        with patch("app.providers.sarvam_detect_language") as detect, patch(
-            "app.providers.nivesh_transcribe", return_value=expected
-        ) as transcribe:
-            result = providers.transcribe_audio(audio, "en", {})
-        detect.assert_not_called()
-        transcribe.assert_called_once_with(audio, "en", {})
+        expected = {"text": "खरीदो", "language": "hi", "provider": "sarvam"}
+        with patch.dict(os.environ, {"SARVAM_API_KEY": "server-only", "NIVESH_TRANSCRIBE_URL": "https://nivesh.modal.run"}), patch(
+            "app.providers.nivesh_transcribe", side_effect=RuntimeError("nivesh unavailable")
+        ), patch("app.providers.sarvam_transcribe", return_value=expected) as sarvam:
+            result = providers.transcribe_audio(audio, "auto", {})
+        sarvam.assert_called_once_with(audio, "auto")
         self.assertEqual(result, expected)
+
+    def test_invalid_audio_does_not_fall_back_to_sarvam(self):
+        with patch.dict(os.environ, {"SARVAM_API_KEY": "server-only", "NIVESH_TRANSCRIBE_URL": "https://nivesh.modal.run"}), patch(
+            "app.providers.sarvam_transcribe"
+        ) as sarvam:
+            with self.assertRaisesRegex(ValueError, "WAV"):
+                providers.transcribe_audio("not-wav", "auto", {})
+        sarvam.assert_not_called()
+
+    def test_manual_language_passes_hint_to_sarvam_fallback(self):
+        audio = "UklGR" + base64.b64encode(b"audio-bytes").decode()
+        response = MagicMock()
+        response.json.return_value = {"transcript": "Buy 10 shares", "language_code": "en-IN"}
+        with patch.dict(os.environ, {"SARVAM_API_KEY": "server-only"}), patch(
+            "app.providers.nivesh_transcribe", side_effect=RuntimeError("nivesh unavailable")
+        ), patch("app.providers.httpx.post", return_value=response) as post:
+            result = providers.transcribe_audio(audio, "en", {})
+        self.assertEqual(post.call_args.kwargs["data"]["language_code"], "en-IN")
+        self.assertEqual(result["provider"], "sarvam")
+        self.assertEqual(result["language"], "en")
+        self.assertEqual(result["text"], "Buy 10 shares")
 
     def test_sarvam_translation_uses_private_key_and_selected_target(self):
         response = MagicMock()
@@ -222,25 +205,26 @@ class ProviderAdapterTests(unittest.TestCase):
         self.assertEqual(result["ui_action"], "NAVIGATE")
         self.assertEqual(result["route_target"], "/mutual-funds/hdfc-flexi-cap")
 
-    def test_transcribe_audio_uses_nivesh_as_its_server_provider(self):
-        wav = "UklGR" + base64.b64encode(b"audio-bytes").decode()
-        expected = {"text": "Buy HDFC", "language": "en", "provider": "Nivesh"}
-        with patch("app.providers.nivesh_transcribe", return_value=expected) as nivesh_mock:
-            result = providers.transcribe_audio(wav, "en", {})
-        self.assertEqual(result, expected)
-        nivesh_mock.assert_called_once_with(wav, "en", {})
+    def test_broker_ko_bolo_sell_all_tcs_prepares_broker_request(self):
+        from types import SimpleNamespace
+        from app.ai_voice import AssistantRequest, assistant
 
-    def test_transcribe_audio_falls_back_to_sarvam_when_nivesh_fails(self):
-        wav = "UklGR" + base64.b64encode(b"audio-bytes").decode()
-        sarvam_resp = MagicMock()
-        sarvam_resp.json.return_value = {"transcript": "Buy 5 TCS", "language_code": "en-IN"}
-        with patch("app.providers.nivesh_transcribe", side_effect=RuntimeError("modal cold start timeout")), \
-             patch.dict(os.environ, {"SARVAM_API_KEY": "server-only"}), \
-             patch("app.providers.httpx.post", return_value=sarvam_resp) as post_mock:
-            result = providers.transcribe_audio(wav, "en", {})
-        self.assertEqual(result["provider"], "sarvam")
-        self.assertEqual(result["text"], "Buy 5 TCS")
-        self.assertEqual(post_mock.call_args.args[0], "https://api.sarvam.ai/speech-to-text")
+        req = SimpleNamespace(client=SimpleNamespace(host="test-broker-voice"))
+        with patch("app.ai_voice.enforce_rate_limit"), patch("app.ai_voice.providers.get_pollinations_key", return_value="k"):
+            result = assistant(
+                AssistantRequest(
+                    text="broker ko bolo ki mera tcs ka sab share bech de",
+                    language="en",
+                    input_method="speech",
+                ),
+                req,
+            )
+        self.assertEqual(result["intent"], "BROKER_ORDER_REQUEST")
+        self.assertEqual(result["action_type"], "SEND_TO_BROKER")
+        self.assertEqual(result["action_payload"]["symbol"], "TCS")
+        self.assertEqual(result["action_payload"]["side"], "SELL")
+        self.assertTrue(result["action_payload"]["sell_all"])
+        self.assertEqual(result["suggested_actions"][0]["id"], "SEND_TO_BROKER")
 
 
 if __name__ == "__main__":

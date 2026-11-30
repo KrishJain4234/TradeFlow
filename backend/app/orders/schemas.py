@@ -13,6 +13,14 @@ class OrderPreviewRequest(BaseModel):
     requires_broker_approval: bool = False
 
 
+class BrokerOrderRequest(BaseModel):
+    symbol: str = Field(min_length=1, max_length=20)
+    side: Literal["BUY", "SELL"]
+    quantity: int | None = Field(default=None, gt=0, le=100000)
+    sell_all: bool = False
+    order_type: Literal["MARKET", "LIMIT"] = "MARKET"
+
+
 class OrderApproveRequest(BaseModel):
     version: int
     payload_hash: str

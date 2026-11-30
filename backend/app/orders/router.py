@@ -4,10 +4,10 @@ from app.core.db import get_db
 from app.core.models import User
 from app.auth.deps import get_current_user, require_csrf
 from app.orders.schemas import (
-    OrderPreviewRequest, OrderApproveRequest, OrderRejectRequest, OrderResponse
+    OrderPreviewRequest, BrokerOrderRequest, OrderApproveRequest, OrderRejectRequest, OrderResponse
 )
 from app.orders.service import (
-    create_order_preview, approve_order_by_client, reject_order_by_client, list_user_orders
+    create_order_preview, create_broker_order_request, approve_order_by_client, reject_order_by_client, list_user_orders
 )
 
 router = APIRouter(prefix="/api/orders", tags=["orders"])
@@ -20,6 +20,15 @@ def preview_order(
     db: Session = Depends(get_db),
 ):
     return create_order_preview(db, user.id, payload)
+
+
+@router.post("/broker-request", response_model=OrderResponse)
+def send_broker_order_request(
+    payload: BrokerOrderRequest,
+    user: User = Depends(require_csrf),
+    db: Session = Depends(get_db),
+):
+    return create_broker_order_request(db, user, payload)
 
 
 @router.post("/{order_id}/approve", response_model=OrderResponse)

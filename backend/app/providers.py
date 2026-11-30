@@ -43,7 +43,17 @@ INDIAN_RSS_FEEDS: tuple[tuple[str, str], ...] = (
 )
 
 LANGUAGE_CODES = {
-    "en": "en-IN", "hi": "hi-IN", "kn": "kn-IN", "mr": "mr-IN", "gu": "gu-IN", "ta": "ta-IN"
+    "en": "en-IN",
+    "hi": "hi-IN",
+    "kn": "kn-IN",
+    "mr": "mr-IN",
+    "gu": "gu-IN",
+    "ta": "ta-IN",
+    "bn": "bn-IN",
+    "te": "te-IN",
+    "ml": "ml-IN",
+    "pa": "pa-IN",
+    "or": "od-IN",
 }
 SYMBOLS = {
     "RELIANCE": "RELIANCE.NS", "INFY": "INFY.NS", "TCS": "TCS.NS", "HDFCBANK": "HDFCBANK.NS",
@@ -159,12 +169,16 @@ def sarvam_transcribe(audio: str, language: str) -> dict[str, Any]:
     text = (payload.get("transcript") or "").strip()
     if not text:
         raise RuntimeError("Sarvam returned an empty transcript")
-    detected = (payload.get("language_code") or "").split("-")[0] or language
-    return {
+    raw_detected = (payload.get("language_code") or "").split("-")[0]
+    detected = "or" if raw_detected == "od" else (raw_detected or (language if language != "auto" else "en"))
+    result: dict[str, Any] = {
         "text": text,
         "language": detected,
         "provider": "sarvam",
     }
+    if language == "auto":
+        result["language_detection_provider"] = "sarvam"
+    return result
 
 
 def transcribe_audio(audio: str, language: str, dictionary: dict[str, str] | None = None) -> dict[str, Any]:

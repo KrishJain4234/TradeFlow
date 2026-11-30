@@ -12,7 +12,7 @@ from app.core.models import (
 from app.core.security import compute_payload_hash
 from app.audit.service import record_audit_event
 from app.market.service import get_stock_quote, make_envelope
-from app.orders.schemas import OrderPreviewRequest, OrderApproveRequest, OrderResponse
+from app.orders.schemas import OrderPreviewRequest, BrokerOrderRequest, OrderApproveRequest, OrderResponse
 
 Q2 = Decimal("0.01")
 
@@ -351,3 +351,78 @@ def list_user_orders(db: Session, user_id: str) -> list[OrderResponse]:
     orders = db.query(Order).filter(Order.user_id == user_id).order_by(Order.created_at.desc()).all()
     sym_map = {s.symbol: s.name for s in db.query(MarketSymbol).all()}
     return [_order_to_response(o, name=sym_map.get(o.symbol, o.symbol)) for o in orders]
+
+
+def create_broker_order_request(db: Session, user, req: BrokerOrderRequest) -> OrderResponse:
+    """Create a client-approved order awaiting linked broker approval."""
+    if not getattr(user, "broker_id", None):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No broker is linked to your account.",
+        )
+
+    quote = get_stock_quote(db, req.symbol)
+    if not quote or quote.price.value is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Symbol '{req.symbol}' not found")
+
+    portfolio = db.query(Portfolio).filter(Portfolio.user_id == user.id).first()
+    if not portfolio:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Portfolio not found")
+
+    quantity = req.quantity
+    if req.sell_all and req.side == "SELL":
+        holding = db.query(Holding).filter(
+            Holding.portfolio_id == portfolio.id, Holding.symbol == quote.symbol
+        ).first()
+        if not holding or holding.quantity <= 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"You don't hold any shares of {quote.symbol} to sell.",
+            )
+        quantity = int(holding.quantity)
+
+    if not quantity or quantity < 1:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Quantity must be at least 1.")
+
+    preview = create_order_preview(
+        db,
+        user.id,
+        OrderPreviewRequest(
+            symbol=quote.symbol,
+            side=req.side,
+            quantity=quantity,
+            order_type=req.order_type,
+            requires_broker_approval=True,
+        ),
+    )
+
+    order = db.query(Order).filter(Order.id == preview.order_id).first()
+    if not order:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Order creation failed")
+
+    # Extend expiry for broker review and record client consent so broker approval fills the order.
+    order.expires_at = datetime.now(timezone.utc) + timedelta(minutes=max(settings.ORDER_EXPIRY_MINUTES, 120))
+    order.approvals_received = json.dumps(["CLIENT"])
+    db.add(Approval(
+        order_id=order.id,
+        user_id=user.id,
+        role="CLIENT",
+        status="APPROVED",
+        method="VOICE",
+        version=order.version,
+        payload_hash=order.payload_hash,
+    ))
+    db.add(Notification(
+        user_id=user.broker_id,
+        type="CLIENT_ORDER_REQUEST",
+        message=f"{user.name} requested: {order.side} {order.quantity} {order.symbol} (awaiting your approval).",
+    ))
+    record_audit_event(db, user.id, "ORDER_SENT_TO_BROKER", order.id, {
+        "broker_id": user.broker_id,
+        "symbol": order.symbol,
+        "side": order.side,
+        "quantity": order.quantity,
+    })
+    db.commit()
+    db.refresh(order)
+    return _order_to_response(order, name=quote.name, source=quote.price.source)
