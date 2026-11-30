@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.db import Base, engine, SessionLocal, get_db
+from app.core.db import Base, engine, SessionLocal, ensure_algorithm_strategy_code_column, get_db
 from app.core.seed import seed_database
 from app.core.models import User
 from app.auth.deps import get_current_user
@@ -22,6 +22,7 @@ from app.orders.router import router as orders_router
 from app.orders.service import list_user_orders
 from app.rules.router import router as rules_router
 from app.rules.service import evaluate_rules_and_expiry
+from app.rules.algorithms import evaluate_algorithms
 from app.broker.router import router as broker_router
 from app.audit.router import router as audit_router
 from app.notifications.router import router as notifications_router
@@ -48,6 +49,7 @@ async def _background_worker():
             db = SessionLocal()
             try:
                 evaluate_rules_and_expiry(db)
+                evaluate_algorithms(db)
             finally:
                 db.close()
         except asyncio.CancelledError:
@@ -59,6 +61,7 @@ async def _background_worker():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    ensure_algorithm_strategy_code_column(engine)
     db = SessionLocal()
     try:
         seed_database(db)

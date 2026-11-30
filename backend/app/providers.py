@@ -82,6 +82,7 @@ def provider_status() -> dict[str, Any]:
     sarvam_ready = bool(os.getenv("SARVAM_API_KEY"))
     return {
         "nivesh": bool(get_nivesh_transcribe_url()),
+        "sarvam_stt": sarvam_ready,
         "sarvam": sarvam_ready,
         "pollinations": bool(get_pollinations_key()),
         "anthropic": bool(get_anthropic_key()),
@@ -93,12 +94,7 @@ def provider_status() -> dict[str, Any]:
 
 
 def get_nivesh_transcribe_url() -> str:
-    return (
-        os.getenv("NIVESH_TRANSCRIBE_URL")
-        or os.getenv("MODAL_TRANSCRIBE_URL")
-        or settings.NIVESH_TRANSCRIBE_URL
-        or ""
-    ).strip().rstrip("/")
+    return (os.getenv("NIVESH_TRANSCRIBE_URL") or settings.NIVESH_TRANSCRIBE_URL or "").strip().rstrip("/")
 
 
 def nivesh_transcribe(audio: str, language: str, dictionary: dict[str, str] | None = None) -> dict[str, Any]:
@@ -139,7 +135,11 @@ def nivesh_transcribe(audio: str, language: str, dictionary: dict[str, str] | No
 
 
 def transcribe_audio(audio: str, language: str, dictionary: dict[str, str] | None = None) -> dict[str, Any]:
-    """Transcribe speech exclusively through the configured Nivesh Modal service."""
+    """Send audio to Nivesh for transcription and language detection.
+
+    Nivesh has built-in LID (return_lid=True) so no separate detection call is needed.
+    Pass the caller-requested language hint straight through; Nivesh handles 'auto'.
+    """
     return nivesh_transcribe(audio, language, dictionary)
 
 

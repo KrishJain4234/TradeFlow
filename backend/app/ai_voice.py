@@ -539,7 +539,7 @@ def _extract_local_intent(
 
     if side and not negated_trade:
         symbol = resolve_symbol(folded, dictionary)
-        qtys = list(re.finditer(r"(?<!\w)(\d+(?:\.\d+)?)\s*(?:shares?|units?|stocks?|शेयर(?:ों)?|षेअर्स?|शेअर्स?|ಷೇರು(?:ಗಳನ್ನು|ಗಳು|ಗಳ)?|શેર(?:ને|ો)?|பங்குகள(?:ை)?|பங்குகள்)(?=$|\s|[,.;!?])", normalized, re.IGNORECASE))
+        qtys = list(re.finditer(r"(?<!\w)(\d{1,15}(?:\.\d{1,15})?)\s*(?:shares?|units?|stocks?|शेयर(?:ों)?|षेअर्स?|शेअર્સ?|ಷೇರು(?:ಗಳನ್ನು|ಗಳು|ಗಳ)?|શેર(?:ને|ો)?|பங்குகள(?:ை)?|பங்குகள்)(?=$|\s|[,.;!?])", normalized, re.IGNORECASE))
         qty = qtys[0] if len(qtys) == 1 else None
         if symbol and qty and float(qty.group(1)) > 0 and float(qty.group(1)).is_integer():
             return response("TRADE_ORDER", f"Prepared {side.lower()} order for {int(float(qty.group(1)))} shares of {symbol}. Confirm below to place the order and update your portfolio.", language, **base, action_type="PREPARE_ORDER", action_payload={"symbol": symbol, "side": side, "quantity": int(float(qty.group(1)))}, requires_approval=True, extracted_entities={"symbol": symbol, "side": side, "quantity": int(float(qty.group(1)))}, suggested_actions=[{"id": "REVIEW_ORDER", "label": "Confirm & place order"}])

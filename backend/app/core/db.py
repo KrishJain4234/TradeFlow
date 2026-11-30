@@ -1,5 +1,6 @@
 from urllib.parse import parse_qs, urlparse
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
 from app.core.config import settings
 
@@ -23,6 +24,20 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 class Base(DeclarativeBase):
     pass
+
+
+def ensure_algorithm_strategy_code_column(bind: Engine = engine) -> None:
+    if bind.dialect.name == "postgresql":
+        with bind.begin() as connection:
+            connection.execute(text("ALTER TABLE algorithms ADD COLUMN IF NOT EXISTS strategy_code TEXT"))
+        return
+
+    with bind.begin() as connection:
+        inspector = inspect(connection)
+        if inspector.has_table("algorithms") and "strategy_code" not in {
+            column["name"] for column in inspector.get_columns("algorithms")
+        }:
+            connection.execute(text("ALTER TABLE algorithms ADD COLUMN strategy_code TEXT"))
 
 
 def get_db():

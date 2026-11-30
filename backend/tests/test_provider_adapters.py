@@ -37,6 +37,68 @@ class ProviderAdapterTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 providers.nivesh_transcribe("d2VibQ==", "en", {})
 
+    def test_sarvam_uses_saaras_to_detect_language(self):
+        audio_bytes = b"RIFF-wav-audio"
+        audio = base64.b64encode(audio_bytes).decode()
+        response = MagicMock()
+        response.json.return_value = {"language_code": "hi-IN"}
+        with patch.dict(os.environ, {"SARVAM_API_KEY": "server-only", "SARVAM_STT_MODEL": "saaras:v4"}), patch(
+            "app.providers.httpx.post", return_value=response
+        ) as post:
+            language = providers.sarvam_detect_language(audio)
+
+        self.assertEqual(language, "hi")
+        self.assertEqual(post.call_args.args[0], "https://api.sarvam.ai/speech-to-text")
+        self.assertEqual(post.call_args.kwargs["headers"]["api-subscription-key"], "server-only")
+        self.assertEqual(
+            post.call_args.kwargs["data"],
+            {"model": "saaras:v4", "language_code": "unknown", "mode": "transcribe"},
+        )
+        self.assertEqual(post.call_args.kwargs["files"]["file"][1], audio_bytes)
+
+    def test_sarvam_detects_auto_language_before_nivesh_transcription(self):
+        audio = "UklGR" + base64.b64encode(b"audio-bytes").decode()
+        with patch("app.providers.sarvam_detect_language", return_value="hi") as detect, patch(
+            "app.providers.nivesh_transcribe",
+            return_value={"text": "खरीदो", "language": "hi", "provider": "Nivesh"},
+        ) as transcribe:
+            result = providers.transcribe_audio(audio, "auto", {"मेरी कंपनी": "INFY"})
+
+        detect.assert_called_once_with(audio)
+        transcribe.assert_called_once_with(audio, "hi", {"मेरी कंपनी": "INFY"})
+        self.assertEqual(result["provider"], "Nivesh")
+        self.assertEqual(result["language"], "hi")
+        self.assertEqual(result["language_detection_provider"], "sarvam")
+
+    def test_sarvam_detection_failure_falls_back_to_nivesh_auto_detection(self):
+        audio = "UklGR" + base64.b64encode(b"audio-bytes").decode()
+        expected = {"text": "खरीदो", "language": "hi", "provider": "Nivesh"}
+        with patch("app.providers.sarvam_detect_language", side_effect=RuntimeError("detection unavailable")), patch(
+            "app.providers.nivesh_transcribe", return_value=expected
+        ) as transcribe:
+            result = providers.transcribe_audio(audio, "auto", {})
+        transcribe.assert_called_once_with(audio, "auto", {})
+        self.assertEqual(result, expected)
+
+    def test_invalid_audio_does_not_fall_back_to_nivesh(self):
+        with patch("app.providers.sarvam_detect_language", side_effect=ValueError("invalid WAV")), patch(
+            "app.providers.nivesh_transcribe"
+        ) as transcribe:
+            with self.assertRaisesRegex(ValueError, "invalid WAV"):
+                providers.transcribe_audio("not-wav", "auto", {})
+        transcribe.assert_not_called()
+
+    def test_manual_language_skips_sarvam_detection(self):
+        audio = "UklGR" + base64.b64encode(b"audio-bytes").decode()
+        expected = {"text": "Buy 10 shares", "language": "en", "provider": "Nivesh"}
+        with patch("app.providers.sarvam_detect_language") as detect, patch(
+            "app.providers.nivesh_transcribe", return_value=expected
+        ) as transcribe:
+            result = providers.transcribe_audio(audio, "en", {})
+        detect.assert_not_called()
+        transcribe.assert_called_once_with(audio, "en", {})
+        self.assertEqual(result, expected)
+
     def test_sarvam_translation_uses_private_key_and_selected_target(self):
         response = MagicMock()
         response.json.return_value = {"translated_text": "Why is Reliance falling today?", "source_language_code": "hi-IN"}

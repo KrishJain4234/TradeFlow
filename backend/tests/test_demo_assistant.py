@@ -44,6 +44,10 @@ class DemoAssistantTests(unittest.TestCase):
         self.assertTrue(answer["requires_clarification"])
         self.assertIsNone(answer["action_payload"])
 
+    def test_unreasonably_long_quantity_is_not_prepared_as_an_order(self):
+        answer = assistant(AssistantRequest(text=f"Buy {'9' * 100} shares of Infosys"), HTTP_REQUEST)
+        self.assertIsNone(answer["action_payload"])
+
     def test_predefined_research_is_demo_labeled(self):
         answer = assistant(AssistantRequest(text="Company overview of Infosys"), HTTP_REQUEST)
         self.assertEqual(answer["intent"], "STOCK_RESEARCH_PREDEFINED")

@@ -223,21 +223,16 @@ export default function PortfolioPage({ onBack }: { onBack: () => void }) {
   const [noteTarget, setNoteTarget] = useState<Position | null>(null)
   const [sortBy, setSortBy] = useState<'value' | 'return' | 'name'>('name')
   const [voiceUpdateBanner, setVoiceUpdateBanner] = useState(false)
+  const [cashBalance, setCashBalance] = useState<number | null>(null)
 
-  // Sync portfolio from backend voice store on mount and on voice-driven mutations
+  // Sync the authenticated portfolio so algorithm fills appear in holdings and cash.
   async function syncFromBackend(showBanner = false) {
     try {
-      const res = await fetch(`${API}/api/portfolio/voice/summary`)
+      const res = await fetch(`${API}/api/portfolio`, { credentials: 'include' })
       if (!res.ok) return
       const data = await res.json() as {
-        holdings?: Array<{
-          symbol: string
-          name: string
-          sector: string
-          units: number
-          avg_price: number
-          market_price: number
-        }>
+        available_balance?: { value?: number }
+        holdings?: Array<{ symbol: string; name: string; quantity: number; average_price: number; current_price: { value?: number } }>
       }
       if (!data.holdings) return
       const localDefaults = loadPositions()
@@ -249,15 +244,16 @@ export default function PortfolioPage({ onBack }: { onBack: () => void }) {
           name: h.name || base?.name || h.symbol,
           symbol: h.symbol,
           domain: base?.domain || `${h.symbol.toLowerCase()}.com`,
-          sector: (h.sector as Sector) || base?.sector || 'Information Technology',
-          units: h.units,
-          avgPrice: h.avg_price,
-          marketPrice: h.market_price,
+          sector: base?.sector || 'Information Technology',
+          units: h.quantity,
+          avgPrice: Number(h.average_price),
+          marketPrice: Number(h.current_price?.value ?? h.average_price),
           color: base?.color || '#6aa9ff',
           notes: base?.notes || '',
         }
       })
       setPositions(synced)
+      setCashBalance(Number(data.available_balance?.value ?? 0))
       if (showBanner) {
         setVoiceUpdateBanner(true)
         window.setTimeout(() => setVoiceUpdateBanner(false), 4000)
@@ -274,17 +270,20 @@ export default function PortfolioPage({ onBack }: { onBack: () => void }) {
     return () => window.removeEventListener('portfolio:voice-updated', handler)
   }, [])
 
-  const tv = totalValue(positions)
+  const tv = totalValue(positions) + (cashBalance ?? 0)
   const ti = totalInvested(positions)
-  const pnl = tv - ti
-  const pnlPct = (pnl / ti) * 100
+  const pnl = positions.reduce((sum, position) => sum + positionPnL(position), 0)
+  const pnlPct = ti ? (pnl / ti) * 100 : 0
+  const rankedPositions = [...positions].sort((a, b) => positionReturnPct(b) - positionReturnPct(a))
+  const bestPerformer = rankedPositions[0]
+  const worstPerformer = rankedPositions[rankedPositions.length - 1]
 
   // Sector breakdown
   const sectorData = useMemo(() => {
     const map: Record<string, { value: number; invested: number; count: number; color: string }> = {}
     positions.forEach(p => {
       if (!map[p.sector]) map[p.sector] = { value: 0, invested: 0, count: 0, color: SECTOR_COLORS[p.sector] ?? '#8b949e' }
-      map[p.sector].value += positionValue(p)
+      map[p.sector].value += Math.abs(positionValue(p))
       map[p.sector].invested += positionInvested(p)
       map[p.sector].count += 1
     })
@@ -333,7 +332,7 @@ export default function PortfolioPage({ onBack }: { onBack: () => void }) {
 
       {voiceUpdateBanner && (
         <div className="pf-voice-banner" style={{ marginBottom: 14, padding: '10px 14px', borderRadius: 10, background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.35)', color: '#34d399', fontSize: 13, fontWeight: 500 }}>
-          Portfolio updated via TradeFlow Voice Assistant (demo session).
+          Portfolio refreshed from your account.
         </div>
       )}
 
@@ -353,19 +352,19 @@ export default function PortfolioPage({ onBack }: { onBack: () => void }) {
           <div className="pf-label">{positions.length} holdings</div>
         </div>
         <div className="pf-summary-card">
-          <span className="pf-label">Today's P&amp;L</span>
-          <div className="pf-summary-value pf-sm up">+{fmt(1240)}</div>
-          <div className="pf-label up">+0.84% today</div>
+          <span className="pf-label">Available cash</span>
+          <div className="pf-summary-value pf-sm">{cashBalance === null ? '—' : fmt(cashBalance)}</div>
+          <div className="pf-label">After simulated orders and fees</div>
         </div>
         <div className="pf-summary-card">
           <span className="pf-label">Best Performer</span>
-          <div className="pf-summary-value pf-sm">ICICI Bank</div>
-          <div className="pf-label up">+42.07% return</div>
+          <div className="pf-summary-value pf-sm">{bestPerformer?.name ?? '—'}</div>
+          <div className={`pf-label ${bestPerformer && positionReturnPct(bestPerformer) >= 0 ? 'up' : 'down'}`}>{bestPerformer ? `${positionReturnPct(bestPerformer) >= 0 ? '+' : ''}${positionReturnPct(bestPerformer).toFixed(2)}% return` : 'No open positions'}</div>
         </div>
         <div className="pf-summary-card">
           <span className="pf-label">Worst Performer</span>
-          <div className="pf-summary-value pf-sm">Infosys</div>
-          <div className="pf-label down">-1.34% return</div>
+          <div className="pf-summary-value pf-sm">{worstPerformer?.name ?? '—'}</div>
+          <div className={`pf-label ${worstPerformer && positionReturnPct(worstPerformer) >= 0 ? 'up' : 'down'}`}>{worstPerformer ? `${positionReturnPct(worstPerformer) >= 0 ? '+' : ''}${positionReturnPct(worstPerformer).toFixed(2)}% return` : 'No open positions'}</div>
         </div>
         <div className="pf-summary-card">
           <span className="pf-label">Sectors Covered</span>
@@ -486,7 +485,7 @@ export default function PortfolioPage({ onBack }: { onBack: () => void }) {
                       </div>
                     </td>
                     <td>{p.sector}</td>
-                    <td>{p.units}</td>
+                    <td>{Math.abs(p.units)}{p.units < 0 ? ' short' : ''}</td>
                     <td>₹{p.avgPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                     <td>₹{p.marketPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                     <td><strong>{fmt(val)}</strong></td>
@@ -517,7 +516,7 @@ export default function PortfolioPage({ onBack }: { onBack: () => void }) {
       </div>
 
       <div className="pf-disclaimer">
-        Illustrative sample values for demo purposes only. Not connected to a live brokerage account.
+        Simulated holdings and order fills. Not connected to a live brokerage account.
       </div>
     </div>
   )

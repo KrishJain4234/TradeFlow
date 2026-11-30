@@ -118,7 +118,7 @@ class Approval(Base):
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True)
     role: Mapped[str] = mapped_column(String(20), nullable=False)  # CLIENT | BROKER
     status: Mapped[str] = mapped_column(String(20), nullable=False)  # APPROVED | REJECTED
-    method: Mapped[str] = mapped_column(String(20), default="UI", nullable=False)  # UI | VOICE
+    method: Mapped[str] = mapped_column(String(20), default="UI", nullable=False)  # UI | VOICE | ALGORITHM
     version: Mapped[int] = mapped_column(Integer, nullable=False)
     payload_hash: Mapped[str] = mapped_column(String(80), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -135,6 +135,26 @@ class ConditionalRule(Base):
     status: Mapped[str] = mapped_column(String(20), default="ACTIVE", nullable=False, index=True)  # ACTIVE | PAUSED | TRIGGERED
     last_triggered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Algorithm(Base):
+    __tablename__ = "algorithms"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: gen_uuid("alg_"))
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    symbol: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    side: Mapped[str] = mapped_column(String(10), nullable=False)  # BUY | SELL
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    trigger_condition: Mapped[str] = mapped_column(String(20), nullable=False)  # PRICE_ABOVE | PRICE_BELOW
+    trigger_price: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    stop_loss_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+    take_profit_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+    strategy_code: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(30), default="ACTIVE", nullable=False, index=True)
+    entry_order_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("orders.id"), nullable=True)
+    exit_order_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("orders.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    triggered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Notification(Base):

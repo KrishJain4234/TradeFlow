@@ -1,0 +1,10 @@
+[
+  {
+    "intent": "market_research",
+    "query": "why is reliance falling today?"
+  },
+  {
+    "intent": "market_research",
+    "query": "company overview of infosys"
+  }
+]

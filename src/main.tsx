@@ -11,8 +11,9 @@ import IpoPage from './market/IpoPage'
 import StockScreenerPage from './screener/StockScreenerPage'
 import IntradayStocksPage from './screener/IntradayStocksPage'
 import BrokerWorkspace from './broker/BrokerWorkspace'
+import AlgorithmsPage from './algorithms/AlgorithmsPage'
 import {
-  ArrowUpRight, AudioLines, Bell, ChevronDown,
+  Activity, ArrowUpRight, AudioLines, Bell, ChevronDown,
   CircleDollarSign, Command, Gem, Globe2, GraduationCap, LayoutGrid, LineChart,
   LogOut, Mic, MoreHorizontal, Search, ShieldCheck, Sparkles, TrendingUp,
   Wallet, X, BarChart2, Hash, MessageSquare, ArrowLeft
@@ -50,8 +51,9 @@ const menuGroups = [
     { label: 'Mutual funds', icon: Sparkles, tone: 'purple' },
     { label: 'ETFs', icon: LineChart, tone: 'teal' },
   ] },
-  { title: 'Tools of the trade', items: [
+    { title: 'Tools of the trade', items: [
     { label: 'Screener', icon: LayoutGrid, tone: 'orange' },
+      { label: 'Algorithms', icon: LineChart, tone: 'green' },
     { label: 'Portfolio', icon: Wallet, tone: 'blue' },
     { label: 'Learn', icon: GraduationCap, tone: 'teal' },
     { label: 'Alerts', icon: Bell, tone: 'green' },
@@ -201,9 +203,9 @@ function StocksMenu({ onIntraday, onIpo }: { onIntraday: () => void; onIpo: () =
   )
 }
 
-function Nav({ onMenu, menuOpen, onVoice, onPortfolio, onMarkets, onScreener, onIntraday, onIpo, onBroker, onLearn, onMutualFunds, onHome, onVoiceProfile, onLogout, onLogin, isDemoLoggedIn }: {
+function Nav({ onMenu, menuOpen, onVoice, onPortfolio, onMarkets, onScreener, onAlgorithms, onIntraday, onIpo, onBroker, onLearn, onMutualFunds, onHome, onVoiceProfile, onLogout, onLogin, isDemoLoggedIn }: {
   onMenu: () => void; menuOpen: boolean; onVoice: () => void; onPortfolio: () => void
-  onMarkets: () => void; onScreener: () => void; onIntraday: () => void; onIpo: () => void; onBroker: () => void; onLearn: () => void; onMutualFunds: () => void; onHome: () => void; onVoiceProfile: () => void
+  onMarkets: () => void; onScreener: () => void; onAlgorithms: () => void; onIntraday: () => void; onIpo: () => void; onBroker: () => void; onLearn: () => void; onMutualFunds: () => void; onHome: () => void; onVoiceProfile: () => void
   onLogout: () => void; onLogin: () => void; isDemoLoggedIn: boolean
 }) {
   return <>
@@ -215,6 +217,7 @@ function Nav({ onMenu, menuOpen, onVoice, onPortfolio, onMarkets, onScreener, on
           <button className="nav-link active" onClick={onPortfolio}><Wallet size={18} />Portfolio</button>
           <StocksMenu onIntraday={onIntraday} onIpo={onIpo} />
           <button className="nav-link" onClick={onScreener}><LineChart size={18} />Screener</button>
+          <button className="nav-link" onClick={onAlgorithms}><Activity size={18} />Algorithms</button>
           <button className="nav-link learn-nav-link" onClick={onLearn}><GraduationCap size={18} />Learn</button>
           <button className={`nav-link more-link ${menuOpen ? 'selected' : ''}`} onClick={onMenu}><MoreHorizontal size={19} />More<ChevronDown size={15} /></button>
         </nav>
@@ -226,12 +229,12 @@ function Nav({ onMenu, menuOpen, onVoice, onPortfolio, onMarkets, onScreener, on
       </div>
 
     </header>
-    {menuOpen && <MoreMenu onLearn={onLearn} onPortfolio={onPortfolio} onMarkets={onMarkets} onScreener={onScreener} onBroker={onBroker} onMutualFunds={onMutualFunds} onClose={onMenu} />}
+    {menuOpen && <MoreMenu onLearn={onLearn} onPortfolio={onPortfolio} onMarkets={onMarkets} onScreener={onScreener} onAlgorithms={onAlgorithms} onBroker={onBroker} onMutualFunds={onMutualFunds} onClose={onMenu} />}
   </>
 }
 
-function MoreMenu({ onLearn, onPortfolio, onMarkets, onScreener, onBroker, onMutualFunds, onClose }: { onLearn: () => void; onPortfolio: () => void; onMarkets: () => void; onScreener: () => void; onBroker: () => void; onMutualFunds: () => void; onClose: () => void }) {
-  return <div className="more-menu"><div className="menu-heading">Explore TradeFlow <button type="button" className="menu-close-btn" onClick={onClose} aria-label="Close menu"><X size={17} /></button></div>{menuGroups.map(group => <div className="menu-group" key={group.title}><div className="menu-group-title">{group.title}</div><div className="menu-grid">{group.items.map(item => { const Icon = item.icon; return <button className="menu-tile" key={item.label} onClick={item.label === 'Learn' ? onLearn : item.label === 'Stocks' ? () => { onClose(); onMarkets() } : item.label === 'Screener' ? () => { onClose(); onScreener() } : item.label === 'Broker workspace' ? () => { onClose(); onBroker() } : item.label === 'Portfolio' ? () => { onClose(); onPortfolio() } : item.label === 'Mutual funds' ? () => { onClose(); onMutualFunds() } : undefined}><span className={`menu-icon ${item.tone}`}><Icon size={20} /></span><span>{item.label}</span></button> })}</div></div>)}</div>
+function MoreMenu({ onLearn, onPortfolio, onMarkets, onScreener, onAlgorithms, onBroker, onMutualFunds, onClose }: { onLearn: () => void; onPortfolio: () => void; onMarkets: () => void; onScreener: () => void; onAlgorithms: () => void; onBroker: () => void; onMutualFunds: () => void; onClose: () => void }) {
+  return <div className="more-menu"><div className="menu-heading">Explore TradeFlow <button type="button" className="menu-close-btn" onClick={onClose} aria-label="Close menu"><X size={17} /></button></div>{menuGroups.map(group => <div className="menu-group" key={group.title}><div className="menu-group-title">{group.title}</div><div className="menu-grid">{group.items.map(item => { const Icon = item.icon; return <button className="menu-tile" key={item.label} onClick={item.label === 'Learn' ? onLearn : item.label === 'Stocks' ? () => { onClose(); onMarkets() } : item.label === 'Screener' ? () => { onClose(); onScreener() } : item.label === 'Algorithms' ? () => { onClose(); onAlgorithms() } : item.label === 'Broker workspace' ? () => { onClose(); onBroker() } : item.label === 'Portfolio' ? () => { onClose(); onPortfolio() } : item.label === 'Mutual funds' ? () => { onClose(); onMutualFunds() } : undefined}><span className={`menu-icon ${item.tone}`}><Icon size={20} /></span><span>{item.label}</span></button> })}</div></div>)}</div>
 }
 
 function Hero({ onVoice, onMarkets }: { onVoice: () => void; onMarkets: () => void }) {
@@ -244,7 +247,6 @@ function Hero({ onVoice, onMarkets }: { onVoice: () => void; onMarkets: () => vo
         <button className="primary-button" onClick={onVoice}><Mic size={18} />Ask your first question</button>
         <button className="secondary-button" onClick={onMarkets}>Explore markets <ArrowUpRight size={17} /></button>
       </div>
-      <div className="hero-trust"><ShieldCheck size={16} />Secure by design <span /> <Sparkles size={16} />Built for long-term wealth</div>
     </div>
     <div className="hero-visual"><div className="orb orb-one" /><div className="orb orb-two" /><div className="hero-grid" /><div className="float-card float-card-main"><div className="float-card-label"><span className="mini-icon"><TrendingUp size={14} /></span>Portfolio value</div><strong>₹1,48,560</strong><div className="gain-text">+11.08% <ArrowUpRight size={14} /></div><div className="sparkline"><i /><i /><i /><i /><i /><i /><i /></div></div><div className="float-card float-card-small"><span className="mini-icon orange"><Gem size={14} /></span><div><small>Digital gold</small><strong>₹72,890</strong></div><em className="up">+1.48%</em></div><div className="float-card float-card-voice"><span className="voice-orb"><Mic size={16} /></span><span>“Buy 2 shares of HDFC”</span></div><div className="hero-glow" /></div>
   </section>
@@ -508,22 +510,24 @@ function App() {
   const [ipoOpen, setIpoOpen] = useState(false)
   const [marketMode, setMarketMode] = useState<'stocks' | 'screener' | 'intraday' | null>(null)
   const [brokerOpen, setBrokerOpen] = useState(false)
+  const [algorithmsOpen, setAlgorithmsOpen] = useState(false)
   const [selectedFundSlug, setSelectedFundSlug] = useState<string | null>(null)
   const [activeNav, setActiveNav] = useState('Home')
 
-  const showPortfolio = () => { setActiveNav('Portfolio'); setPortfolioOpen(true); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setIpoOpen(false); setMarketMode(null); setBrokerOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const showPortfolio = () => { setActiveNav('Portfolio'); setPortfolioOpen(true); setAlgorithmsOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setIpoOpen(false); setMarketMode(null); setBrokerOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   const openPortfolio = () => {
     if (!isDemoLoggedIn) { setLoginOpen(true); return }
     showPortfolio()
   }
-  const openBroker = () => { setActiveNav('Broker'); setBrokerOpen(true); setIpoOpen(false); setMarketMode(null); setPortfolioOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const openMarket = (mode: 'stocks' | 'screener') => { setActiveNav(mode === 'screener' ? 'Screener' : 'Markets'); setMarketMode(mode); setIpoOpen(false); setBrokerOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const openIntraday = () => { setActiveNav('Stocks'); setMarketMode('intraday'); setIpoOpen(false); setBrokerOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const openLearn = () => { setActiveNav('Learn'); setLearnOpen(true); setPortfolioOpen(false); setVoiceProfileOpen(false); setMutualFundsOpen(false); setIpoOpen(false); setMarketMode(null); setBrokerOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const openMutualFunds = (slug: string | null = null) => { setActiveNav('Markets'); setMutualFundsOpen(true); setSelectedFundSlug(slug); setLearnOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setIpoOpen(false); setMarketMode(null); setBrokerOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const openIpo = () => { setActiveNav('Stocks'); setIpoOpen(true); setMutualFundsOpen(false); setSelectedFundSlug(null); setLearnOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setMarketMode(null); setBrokerOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const openHome = () => { setActiveNav('Home'); setPortfolioOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setIpoOpen(false); setMarketMode(null); setBrokerOpen(false); setSelectedFundSlug(null); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const openVoiceProfile = () => { setActiveNav('Home'); setVoiceProfileOpen(true); setPortfolioOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setIpoOpen(false); setBrokerOpen(false); setSelectedFundSlug(null); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openBroker = () => { setActiveNav('Broker'); setBrokerOpen(true); setAlgorithmsOpen(false); setIpoOpen(false); setMarketMode(null); setPortfolioOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openAlgorithms = () => { setActiveNav('Algorithms'); setAlgorithmsOpen(true); setBrokerOpen(false); setIpoOpen(false); setMarketMode(null); setPortfolioOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openMarket = (mode: 'stocks' | 'screener') => { setActiveNav(mode === 'screener' ? 'Screener' : 'Markets'); setMarketMode(mode); setAlgorithmsOpen(false); setIpoOpen(false); setBrokerOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openIntraday = () => { setActiveNav('Stocks'); setMarketMode('intraday'); setAlgorithmsOpen(false); setIpoOpen(false); setBrokerOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openLearn = () => { setActiveNav('Learn'); setLearnOpen(true); setAlgorithmsOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setMutualFundsOpen(false); setIpoOpen(false); setMarketMode(null); setBrokerOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openMutualFunds = (slug: string | null = null) => { setActiveNav('Markets'); setMutualFundsOpen(true); setSelectedFundSlug(slug); setAlgorithmsOpen(false); setLearnOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setIpoOpen(false); setMarketMode(null); setBrokerOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openIpo = () => { setActiveNav('Stocks'); setIpoOpen(true); setMutualFundsOpen(false); setSelectedFundSlug(null); setAlgorithmsOpen(false); setLearnOpen(false); setPortfolioOpen(false); setVoiceProfileOpen(false); setMarketMode(null); setBrokerOpen(false); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openHome = () => { setActiveNav('Home'); setPortfolioOpen(false); setAlgorithmsOpen(false); setVoiceProfileOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setIpoOpen(false); setMarketMode(null); setBrokerOpen(false); setSelectedFundSlug(null); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const openVoiceProfile = () => { setActiveNav('Home'); setVoiceProfileOpen(true); setAlgorithmsOpen(false); setPortfolioOpen(false); setLearnOpen(false); setMutualFundsOpen(false); setIpoOpen(false); setBrokerOpen(false); setSelectedFundSlug(null); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   const handleAskVoice = (prompt = '') => { setVoicePrompt(prompt); setVoiceOpen(true) }
   const handleAiNavigate = (routeTarget: string) => {
     if (routeTarget.startsWith('/mutual-funds/')) {
@@ -535,6 +539,7 @@ function App() {
     if (routeTarget === '/markets') { openMarket('stocks'); return }
     if (routeTarget === '/screener') { openMarket('screener'); return }
     if (routeTarget === '/broker') { openBroker(); return }
+    if (routeTarget === '/algorithms') { openAlgorithms(); return }
     if (routeTarget === '/portfolio') { showPortfolio(); return }
     if (routeTarget === '/learn') { openLearn(); return }
     if (routeTarget === '/voice-profile') { openVoiceProfile(); return }
@@ -559,9 +564,11 @@ function App() {
 
   return <div className="app-shell">
     <MarketTicker />
-    <Nav menuOpen={menuOpen} onMenu={() => setMenuOpen(value => !value)} onVoice={() => handleAskVoice()} onPortfolio={openPortfolio} onMarkets={() => openMarket('stocks')} onScreener={() => openMarket('screener')} onIntraday={openIntraday} onIpo={openIpo} onBroker={openBroker} onLearn={openLearn} onMutualFunds={() => openMutualFunds(null)} onHome={openHome} isDemoLoggedIn={isDemoLoggedIn} onVoiceProfile={openVoiceProfile} onLogout={handleLogout} onLogin={() => setLoginOpen(true)} />
+    <Nav menuOpen={menuOpen} onMenu={() => setMenuOpen(value => !value)} onVoice={() => handleAskVoice()} onPortfolio={openPortfolio} onMarkets={() => openMarket('stocks')} onScreener={() => openMarket('screener')} onAlgorithms={openAlgorithms} onIntraday={openIntraday} onIpo={openIpo} onBroker={openBroker} onLearn={openLearn} onMutualFunds={() => openMutualFunds(null)} onHome={openHome} isDemoLoggedIn={isDemoLoggedIn} onVoiceProfile={openVoiceProfile} onLogout={handleLogout} onLogin={() => setLoginOpen(true)} />
     <main>
-      {learnOpen
+      {algorithmsOpen
+        ? <AlgorithmsPage onAskVoice={handleAskVoice} onLogin={() => setLoginOpen(true)} />
+        : learnOpen
         ? <LearnPage onAskVoice={handleAskVoice} onBackHome={openHome} />
         : mutualFundsOpen
         ? <MutualFundsPage selectedSlug={selectedFundSlug} onSelectFund={setSelectedFundSlug} onBackHome={openHome} onAskVoice={handleAskVoice} />
@@ -603,13 +610,13 @@ function App() {
     </main>
     <footer><Logo onClick={openHome} /><span>© 2026 TradeFlow. Built for thoughtful investors.</span><div><button>Privacy</button><button>Help center</button></div></footer>
     <div className="mobile-bottom-nav">
-      {(['Home', 'Markets', 'Portfolio', 'Learn', 'Alerts'] as const).map((item, index) =>
+      {(['Home', 'Markets', 'Portfolio', 'Algorithms', 'Learn'] as const).map((item, index) =>
         <button
           className={activeNav === item ? 'active' : ''}
-          onClick={() => item === 'Portfolio' ? openPortfolio() : item === 'Home' ? openHome() : item === 'Markets' ? openMarket('stocks') : item === 'Learn' ? openLearn() : setActiveNav(item)}
+          onClick={() => item === 'Portfolio' ? openPortfolio() : item === 'Home' ? openHome() : item === 'Markets' ? openMarket('stocks') : item === 'Learn' ? openLearn() : item === 'Algorithms' ? openAlgorithms() : setActiveNav(item)}
           key={item}
         >
-          {index === 0 ? <Command size={20} /> : index === 1 ? <TrendingUp size={20} /> : index === 2 ? <Wallet size={20} /> : index === 3 ? <GraduationCap size={20} /> : <Bell size={20} />}
+          {index === 0 ? <Command size={20} /> : index === 1 ? <TrendingUp size={20} /> : index === 2 ? <Wallet size={20} /> : index === 3 ? <Activity size={20} /> : <GraduationCap size={20} />}
           <span>{item}</span>
         </button>
       )}

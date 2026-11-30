@@ -75,7 +75,7 @@ When an AI provider is configured, the glossary contains P/E ratio, EPS, market 
 
 ### Voice provider chain
 
-1. **Speech input:** Nivesh transcription through the Modal endpoint configured by `NIVESH_TRANSCRIBE_URL`; browser SpeechRecognition is the fallback, and typed input remains available.
+1. **Speech input:** In Auto-detect mode, Sarvam identifies the language and Nivesh transcribes through the Modal endpoint configured by `NIVESH_TRANSCRIBE_URL`. A manually selected language goes directly to Nivesh. If Sarvam detection fails, Nivesh receives the audio in its own auto-detect mode; browser SpeechRecognition and typed input remain available if transcription is unavailable.
 2. **Translation:** Sarvam translation when configured; otherwise local keyword and numeric handling with English fallback where a translation is required.
 3. **Speech output:** Sarvam TTS, then Windows SAPI, then browser SpeechSynthesis. The user still sees the text if playback is unavailable.
 4. **Hands-free:** the root prototype can listen and speak in a conversation loop. It does not establish identity or complete order approval through speech.
@@ -229,7 +229,8 @@ Copy `.env.example` to `.env` for local configuration. Docker Compose reads this
 | `UPSTOX_API_BASE_URL` | Future Upstox API base URL | `https://api.upstox.com/v2` |
 | `ANTHROPIC_API_KEY` | Enable the primary Anthropic tool-use agent | Empty means Pollinations is tried |
 | `ANTHROPIC_MODEL` | Anthropic model selection | Read by AI adapter; provider account must support it |
-| `SARVAM_API_KEY` | Translation and speech provider | Empty means speech/translation fallbacks |
+| `SARVAM_API_KEY` | Sarvam auto language detection, translation, and speech provider | Needed for Sarvam detection in Auto-detect mode |
+| `SARVAM_STT_MODEL` | Sarvam speech detection model | Defaults to `saaras:v4` |
 | `SARVAM_TTS_MODEL`, `SARVAM_TTS_SPEAKER` | Sarvam speech settings | Optional adapter settings |
 | `NIVESH_TRANSCRIBE_URL` | Nivesh Modal transcription endpoint | Required for server-side voice transcription |
 | `MODAL_PROXY_TOKEN_ID`, `MODAL_PROXY_TOKEN_SECRET` | Authenticate backend requests to the private Nivesh endpoint | Keep server-side only |

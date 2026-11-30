@@ -86,6 +86,15 @@ main { background: #f8fafc; color: #132033; }.hero-shell { position: relative; m
 .tfai-composer button:first-child { width:40px; height:40px; flex:0 0 40px; border-radius:50%; color:#fff; background:#16a34a; }
 .tfai-composer button:first-child:hover { background:#15803d; }
 .tfai-composer button.tfai-recording { color:#ffd6d6; background:#733c43; }
+.tfai-waveform { display:flex; align-items:center; justify-content:center; height:108px; margin:6px 0 10px; border-radius:14px; background:#152230; }
+.tfai-waveform-bars { display:flex; align-items:center; justify-content:center; gap:9px; height:92px; }
+.tfai-waveform-bars span { width:5px; border-radius:999px; background:#5588c4; animation:tfai-wave 1.1s ease-in-out infinite; transform-origin:center; }
+.tfai-waveform-bars span:nth-child(1),.tfai-waveform-bars span:nth-child(9) { height:16px; animation-delay:-.45s; }
+.tfai-waveform-bars span:nth-child(2),.tfai-waveform-bars span:nth-child(8) { height:32px; animation-delay:-.3s; }
+.tfai-waveform-bars span:nth-child(3),.tfai-waveform-bars span:nth-child(7) { height:52px; animation-delay:-.15s; }
+.tfai-waveform-bars span:nth-child(4),.tfai-waveform-bars span:nth-child(6) { height:72px; animation-delay:0s; }
+.tfai-waveform-bars span:nth-child(5) { height:88px; animation-delay:.15s; }
+@keyframes tfai-wave { 0%,100% { transform:scaleY(.62); opacity:.68; } 50% { transform:scaleY(1.06); opacity:1; } }
 .tfai-composer button:disabled { opacity:.4; }
 .tfai-lower { display:grid; grid-template-columns:1fr; gap:13px; margin-top:14px; }
 .tfai-lower section>b,.tfai-tools section>b { display:flex; align-items:center; gap:6px; margin-bottom:7px; color:#d9e5f0; font-size:11px; }
@@ -698,6 +707,15 @@ footer { color:#777; background:#fff; }footer .logo,footer .logo-flow { color:#1
 .tfai-close { color: #777; }
 .tfai-aliases span { color: #555; background: #e7e7e7; }
 .tfai-aliases button { color: #777; }
+.tfai-composer button.tfai-recording,
+.tfai-composer button:first-child.tfai-recording,
+.tfai-composer button:first-child.tfai-recording:hover { width:40px; height:40px; flex:0 0 40px; border-radius:50%; color:#fff; background:#16a34a; box-shadow:0 0 0 4px rgba(22,163,74,.14); }
+.tfai-mic-bars { display:flex; height:20px; align-items:center; justify-content:center; gap:2px; }
+.tfai-mic-bars i { display:block; width:2px; height:7px; border-radius:999px; background:#fff; animation:tfai-mic-pulse .72s ease-in-out infinite alternate; }
+.tfai-mic-bars i:nth-child(2),.tfai-mic-bars i:nth-child(6) { animation-delay:.12s; }
+.tfai-mic-bars i:nth-child(3),.tfai-mic-bars i:nth-child(5) { animation-delay:.24s; }
+.tfai-mic-bars i:nth-child(4) { animation-delay:.36s; }
+@keyframes tfai-mic-pulse { from { height:5px; opacity:.75; } to { height:18px; opacity:1; } }
 
 @media (max-width: 760px) {
   .nav-actions .account-label { display: inline; }
@@ -727,28 +745,29 @@ footer { color:#777; background:#fff; }footer .logo,footer .logo-flow { color:#1
   .welcome-strip { margin-top: 72px; }
 }
 
-.market-categories-section { width: min(1120px, calc(100% - 64px)); margin: 34px auto 10px; }
-.market-categories-heading { max-width: 660px; margin: 0 auto 28px; text-align: center; }
-.market-categories-heading h2 { margin: 9px 0 10px; color: #132033; font-family: 'Space Grotesk', sans-serif; font-size: clamp(28px, 3.3vw, 40px); line-height: 1.12; letter-spacing: -.055em; }
-.market-categories-heading p { margin: 0; color: #718094; font-size: 14px; line-height: 1.6; }
-.market-category-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.market-categories-section { width: min(1120px, calc(100% - 64px)); margin: 42px auto 12px; }
+.market-categories-heading { max-width: 900px; margin: 0 auto 34px; text-align: center; }
+.market-categories-heading h2 { margin: 0; color: #283746; font-family: 'Space Grotesk', sans-serif; font-size: clamp(30px, 3.4vw, 42px); line-height: 1.12; letter-spacing: -.045em; }
+.market-category-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: 'left right'; gap: 16px; }
 .market-category-column { display: grid; align-content: start; gap: 16px; min-width: 0; }
-.market-category-card { position: relative; display: flex; min-width: 0; flex-direction: column; overflow: hidden; padding: 22px; border: 1px solid #e1e9f2; border-radius: 20px; color: #142337; background: linear-gradient(145deg, #fff 5%, #f7faff 100%); box-shadow: 0 10px 28px rgba(25, 46, 72, .045); text-align: left; cursor: pointer; transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
+.market-category-column:first-child { grid-area: left; grid-template-rows: 1.65fr .78fr; }
+.market-category-column:last-child { grid-area: right; grid-template-rows: .78fr 1.65fr; }
+.market-category-card { position: relative; display: flex; min-width: 0; flex-direction: column; overflow: hidden; padding: 18px 22px; border: 1px solid #e1e4e7; border-radius: 22px; color: #303a42; background: #fff; box-shadow: none; text-align: center; cursor: pointer; transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
 .market-category-card:hover { transform: translateY(-3px); border-color: #b8d5f5; box-shadow: 0 18px 34px rgba(25, 70, 120, .11); }
 .market-category-card:focus-visible { outline: 3px solid #1677e8; outline-offset: 3px; }
-.market-category-stocks { min-height: 332px; background: radial-gradient(ellipse at 86% 12%, rgba(22, 119, 232, .09), transparent 40%), linear-gradient(145deg, #fff 5%, #f5f9ff 100%); }
-.market-category-bonds { min-height: 204px; background: radial-gradient(ellipse at 90% 10%, rgba(22, 163, 106, .09), transparent 38%), #fff; }
-.market-category-etfs { min-height: 204px; background: radial-gradient(ellipse at 86% 10%, rgba(125, 91, 220, .09), transparent 40%), #fff; }
-.market-category-ipos { min-height: 332px; background: radial-gradient(ellipse at 90% 10%, rgba(244, 155, 60, .12), transparent 42%), linear-gradient(145deg, #fff 5%, #fffcf8 100%); }
+.market-category-stocks { min-height: 430px; }
+.market-category-bonds { min-height: 190px; border-style: solid; background: #fff; }
+.market-category-etfs { min-height: 190px; }
+.market-category-ipos { min-height: 430px; }
 .market-category-top { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; color: #8a9aab; }
 .market-category-icon { display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid #d5e7fc; border-radius: 13px; color: #1677e8; background: #edf6ff; }
 .market-category-icon-green { border-color: #d3efe3; color: #14945f; background: #eefaf4; }
 .market-category-icon-purple { border-color: #e4dbfa; color: #7655cf; background: #f5f1ff; }
 .market-category-icon-orange { border-color: #f7e3ca; color: #cf7a18; background: #fff6ea; }
-.market-category-copy { position: relative; z-index: 1; margin-top: 19px; }
-.market-category-copy h3 { margin: 0 0 7px; color: #17283e; font-family: 'Space Grotesk', sans-serif; font-size: 21px; letter-spacing: -.035em; }
+.market-category-copy { position: relative; z-index: 1; margin: 0 auto; }
+.market-category-copy h3 { margin: 0 0 7px; color: #343a40; font-family: 'Space Grotesk', sans-serif; font-size: 23px; letter-spacing: -.035em; }
 .market-category-copy p { max-width: 310px; margin: 0; color: #718094; font-size: 13px; line-height: 1.55; }
-.market-category-chart { position: relative; height: 113px; margin: auto -2px -3px; padding-top: 8px; }
+.market-category-chart { position: relative; height: 210px; margin: auto 8% -3px; padding-top: 8px; }
 .market-category-chart svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .market-category-chart > span { position: absolute; right: 2px; bottom: 1px; display: flex; align-items: center; gap: 4px; color: #1677e8; font-size: 12px; font-weight: 700; }
 .market-category-link { position: relative; z-index: 1; display: flex; align-items: center; gap: 4px; margin-top: auto; padding-top: 16px; color: #1677e8; font-size: 12px; font-weight: 700; }
@@ -761,20 +780,26 @@ footer { color:#777; background:#fff; }footer .logo,footer .logo-flow { color:#1
 .market-category-ipo-preview i { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: #f0a244; }
 .market-category-ipo-preview b { margin-left: auto; color: #9aa5b2; font-size: 9px; font-weight: 600; }
 .market-category-ipos .market-category-link { padding-top: 13px; }
+.market-category-etfs .market-category-copy p { margin: 0 auto; color:#858b90; }
+.market-category-etf-art { display:flex; justify-content:space-evenly; align-items:center; gap:18px; margin:auto 2% 12px; color:#40b8a9; font-size:48px; line-height:1; text-shadow:2px 3px #175c68; }
+.market-category-bonds .market-category-copy { margin:auto; }
+.market-category-rupee { right:50%; bottom:-2px; transform:translateX(50%); font-size:60px; color:#dfe7e5; }
+.market-category-ipos .market-category-ipo-preview { width:min(300px,90%); margin:24px auto 0; text-align:left; }
 @media (max-width: 900px) {
   .market-category-grid { gap: 12px; }
-  .market-category-column { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .market-category-column { gap: 12px; }
   .market-category-card { min-height: 242px; padding: 18px; }
-  .market-category-stocks, .market-category-ipos { min-height: 280px; }
+  .market-category-stocks, .market-category-ipos { min-height: 360px; }
 }
 @media (max-width: 600px) {
   .market-categories-section { width: calc(100% - 32px); margin-top: 26px; }
-  .market-categories-heading { margin-bottom: 20px; text-align: left; }
-  .market-categories-heading h2 { max-width: 440px; font-size: 30px; }
+  .market-categories-heading { margin-bottom: 20px; text-align: center; }
+  .market-categories-heading h2 { max-width: 440px; margin:0 auto; font-size: 30px; }
   .market-categories-heading p { font-size: 13px; }
-  .market-category-grid, .market-category-column { grid-template-columns: minmax(0, 1fr); gap: 11px; }
+  .market-category-grid, .market-category-column { grid-template-columns: minmax(0, 1fr); grid-template-areas:none; gap: 11px; }
+  .market-category-column:first-child,.market-category-column:last-child { grid-template-rows:none; }
   .market-category-card { min-height: 210px; padding: 19px; border-radius: 17px; }
-  .market-category-stocks { min-height: 260px; }
-  .market-category-ipos { min-height: 275px; }
+  .market-category-stocks { min-height: 300px; }
+  .market-category-ipos { min-height: 300px; }
   .market-category-chart { height: 96px; }
 }

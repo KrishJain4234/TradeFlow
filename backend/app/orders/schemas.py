@@ -16,7 +16,7 @@ class OrderPreviewRequest(BaseModel):
 class OrderApproveRequest(BaseModel):
     version: int
     payload_hash: str
-    method: Literal["UI", "VOICE"] = "UI"
+    method: Literal["UI", "VOICE", "ALGORITHM"] = "UI"
 
 
 class OrderRejectRequest(BaseModel):

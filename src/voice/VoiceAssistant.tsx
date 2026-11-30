@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Headphones, Mic, Play, Send, Square, TrendingDown, TrendingUp, X } from 'lucide-react'
+import { Headphones, Mic, Play, Send, TrendingDown, TrendingUp, X } from 'lucide-react'
 import LanguageSelector from './LanguageSelector'
 import {
   getLanguageOption,
@@ -314,19 +314,52 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
         if (session.chunks.length > 5500) stopVoice()
       }
       source.connect(processor); processor.connect(silentGain); silentGain.connect(context.destination)
-      capture.current = session; setTranscript(''); setValue(''); setDetectedInputLanguage(null); setBrowserSpeechFallback(false); setNotice(inputLanguage === 'auto' ? 'Listening. Nivesh will detect the input language and transcribe your speech.' : `Listening in ${getLanguageOption(inputLanguage).name}.`); setListening(true)
+      capture.current = session; setTranscript(''); setValue(''); setDetectedInputLanguage(null); setBrowserSpeechFallback(false); setNotice(inputLanguage === 'auto' ? 'Listening. Sarvam will detect the language, then Nivesh will transcribe your speech.' : `Listening in ${getLanguageOption(inputLanguage).name}.`); setListening(true)
     } catch { setNotice('Microphone access failed. Use browser speech or type your question.'); setListening(false) }
   }
 
   function encodeWav(chunks: Float32Array[], inputRate: number): string {
-    const input = new Float32Array(chunks.reduce((sum,chunk)=>sum+chunk.length,0))
-    let offset=0; for (const chunk of chunks) {input.set(chunk,offset);offset+=chunk.length}
-    const outputRate=16000, outputLength=Math.floor(input.length*outputRate/inputRate)
-    const buffer=new ArrayBuffer(44+outputLength*2), view=new DataView(buffer)
-    const write=(position:number,value:string)=>{for(let i=0;i<value.length;i++)view.setUint8(position+i,value.charCodeAt(i))}
-    write(0,'RIFF');view.setUint32(4,36+outputLength*2,true);write(8,'WAVE');write(12,'fmt ');view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,outputRate,true);view.setUint32(28,outputRate*2,true);view.setUint16(32,2,true);view.setUint16(34,16,true);write(36,'data');view.setUint32(40,outputLength*2,true)
-    for(let i=0;i<outputLength;i++){const sample=input[Math.floor(i*inputRate/outputRate)]||0;view.setInt16(44+i*2,Math.max(-1,Math.min(1,sample))<0?Math.max(-1,Math.min(1,sample))*32768:Math.min(1,sample)*32767,true)}
-    const bytes=new Uint8Array(buffer);let binary='';for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,Math.min(i+0x8000,bytes.length)))
+    // Merge all captured chunks into one flat array
+    const totalLen = chunks.reduce((sum, chunk) => sum + chunk.length, 0)
+    const input = new Float32Array(totalLen)
+    let offset = 0
+    for (const chunk of chunks) { input.set(chunk, offset); offset += chunk.length }
+
+    const outputRate = 16000
+    const outputLength = Math.floor(totalLen * outputRate / inputRate)
+
+    // Build WAV header
+    const buffer = new ArrayBuffer(44 + outputLength * 2)
+    const view = new DataView(buffer)
+    const write = (pos: number, str: string) => { for (let i = 0; i < str.length; i++) view.setUint8(pos + i, str.charCodeAt(i)) }
+    write(0, 'RIFF'); view.setUint32(4, 36 + outputLength * 2, true)
+    write(8, 'WAVE'); write(12, 'fmt ')
+    view.setUint32(16, 16, true)   // PCM subchunk size
+    view.setUint16(20, 1, true)    // PCM format
+    view.setUint16(22, 1, true)    // mono
+    view.setUint32(24, outputRate, true)
+    view.setUint32(28, outputRate * 2, true)
+    view.setUint16(32, 2, true)
+    view.setUint16(34, 16, true)
+    write(36, 'data'); view.setUint32(40, outputLength * 2, true)
+
+    // Linear-interpolation downsample — avoids aliasing from the naive step-pick approach
+    const ratio = inputRate / outputRate
+    for (let i = 0; i < outputLength; i++) {
+      const pos = i * ratio
+      const lo = Math.floor(pos)
+      const hi = Math.min(lo + 1, totalLen - 1)
+      const frac = pos - lo
+      const sample = input[lo] * (1 - frac) + input[hi] * frac
+      const pcm = Math.max(-32768, Math.min(32767, Math.round(sample * 32767)))
+      view.setInt16(44 + i * 2, pcm, true)
+    }
+
+    // Encode to base64
+    const bytes = new Uint8Array(buffer)
+    let binary = ''
+    for (let i = 0; i < bytes.length; i += 0x8000)
+      binary += String.fromCharCode(...bytes.subarray(i, Math.min(i + 0x8000, bytes.length)))
     return btoa(binary)
   }
 
@@ -346,11 +379,14 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
       const detectedLanguage = normalizeLanguageCode(data.language)
       setDetectedInputLanguage(detectedLanguage)
       setBrowserSpeechFallback(false)
-      setTranscript(data.text);setValue(data.text);fromVoice.current=true;setNotice(data.text?`Transcript ready${detectedLanguage ? ` · ${getLanguageOption(detectedLanguage).name} detected` : ''} (${data.provider || 'voice'}). Review or edit before sending.`:'No speech was recognized; please try again.')
+      setTranscript(data.text);setValue(data.text);fromVoice.current=true
       if (data.text) {
         if (detectedLanguage) setVoiceProfile(recordSpokenLanguage(detectedLanguage))
+        setNotice(`Transcript ready${detectedLanguage ? ` · ${getLanguageOption(detectedLanguage).name} detected` : ''} (${data.provider || 'voice'}). Sending…`)
+        await send(data.text, detectedLanguage || (inputLanguage === 'auto' ? undefined : inputLanguage))
+      } else {
+        setNotice('No speech was recognized; please try again.')
       }
-      if(data.text&&handsFreeRef.current) await send(data.text, detectedLanguage || (inputLanguage === 'auto' ? undefined : inputLanguage))
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Server speech transcription failed'
       setNotice(`${message}. Falling back to browser speech recognition or typed input.`)
@@ -372,11 +408,17 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
         const words = Array.from({length:event.results.length}, (_,i) => event.results[i][0].transcript).join(' ').trim()
         setTranscript(words); setValue(words); fromVoice.current = true
         window.clearTimeout(silence.current)
-        silence.current = window.setTimeout(() => { stopVoice(); if (handsFreeRef.current) void send(words, inputLanguage === 'auto' ? undefined : inputLanguage); else setNotice('Listening stopped after five seconds of silence. Review the transcript before sending.') }, 5000)
+        silence.current = window.setTimeout(() => {
+          stopVoice()
+          if (words) void send(words, inputLanguage === 'auto' ? undefined : inputLanguage)
+          else setNotice('No speech was recognized; please try again.')
+        }, 5000)
       }
       instance.onerror = () => { setNotice('Speech input failed. Edit the transcript or type your question.'); stopVoice() }
       instance.onend = () => { setListening(false); rec.current = null }
       rec.current = instance; setTranscript(''); setDetectedInputLanguage(null); setBrowserSpeechFallback(true); setNotice(inputLanguage === 'auto' ? 'Listening with your browser’s default language.' : `Listening with your browser in ${getLanguageOption(inputLanguage).name}.`); setListening(true); instance.start()
+      window.clearTimeout(silence.current)
+      silence.current = window.setTimeout(() => { stopVoice(); setNotice('No speech was detected. Please try again.') }, 5000)
     } catch { setNotice('Microphone permission or speech recognition is unavailable. Type your question instead.'); setListening(false) }
   }
 
@@ -390,7 +432,7 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
     <div className="voice-panel-top"><div><span className="section-kicker">TRADEFLOW AI</span><h3>What would you like to know?</h3></div><button className="icon-button" onClick={onClose} aria-label="Close assistant"><X size={18}/></button></div>
     <div className="tfai-controls">
       <div className="tfai-lang-field"><span>Reply language</span><LanguageSelector value={language} onChange={setLanguage} /></div>
-      <label className="tfai-lang-field tfai-input-language"><span>Voice input</span><select aria-label="Voice input language" value={inputLanguage} onChange={event => setInputLanguage(event.target.value)} disabled={listening}><option value="auto">Auto-detect</option>{NIVESH_LANGUAGES.map(option => <option key={option.code} value={option.code}>{option.name}</option>)}</select><small>{detectedInputLanguage ? `${getLanguageOption(detectedInputLanguage).name} detected` : browserSpeechFallback ? 'Browser speech fallback' : inputLanguage === 'auto' ? 'Nivesh language detection' : 'Language hint for Nivesh'}</small></label>
+      <label className="tfai-lang-field tfai-input-language"><span>Voice input</span><select aria-label="Voice input language" value={inputLanguage} onChange={event => setInputLanguage(event.target.value)} disabled={listening}><option value="auto">Auto-detect</option>{NIVESH_LANGUAGES.map(option => <option key={option.code} value={option.code}>{option.name}</option>)}</select><small>{detectedInputLanguage ? `${getLanguageOption(detectedInputLanguage).name} detected` : browserSpeechFallback ? 'Browser speech fallback' : inputLanguage === 'auto' ? 'Sarvam detection → Nivesh transcription' : 'Language hint for Nivesh'}</small></label>
       <label className="tfai-toggle-label" aria-label="Toggle hands-free mode">
         <Headphones size={15} />
         <span>Hands-free</span>
@@ -433,7 +475,7 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
         <button key={q} className="tfai-quick-btn" onClick={() => { setValue(q); void send(q) }}>{q}</button>
       ))}
     </div>
-    <form className="tfai-composer" onSubmit={(event:FormEvent)=>{event.preventDefault();void send()}}><button type="button" className={listening?'tfai-recording':''} aria-label={listening?'Stop listening':'Start voice input'} onClick={()=>listening?stopVoice():startVoice()}>{listening?<Square size={16}/>:<Mic size={17}/>}</button><input value={value} onChange={event=>{setValue(event.target.value);fromVoice.current=false}} placeholder="Ask about portfolio, markets, or navigate…" aria-label="Ask TradeFlow"/><button type="submit" disabled={!value.trim()||busy} aria-label="Send question"><Send size={15}/></button></form>
+    <form className="tfai-composer" onSubmit={(event:FormEvent)=>{event.preventDefault();void send()}}><button type="button" className={listening?'tfai-recording':''} aria-label={listening?'Stop listening':'Start voice input'} onClick={()=>listening?stopVoice():startVoice()}>{listening?<span className="tfai-mic-bars" role="status" aria-label="Listening">{Array.from({length:7},(_,i)=><i key={i}/>)}</span>:<Mic size={17}/>}</button><input value={value} onChange={event=>{setValue(event.target.value);fromVoice.current=false}} placeholder="Ask about portfolio, markets, or navigate…" aria-label="Ask TradeFlow"/><button type="submit" disabled={!value.trim()||busy} aria-label="Send question"><Send size={15}/></button></form>
     <footer className="tfai-safety">Hands-free orders require password unlock and a spoken confirmation. AI responses are for education only.</footer>
     {unlockOpen && <div className="tfai-unlock-backdrop"><form className="tfai-unlock-dialog" onSubmit={unlockHandsFree}><button type="button" className="icon-button" onClick={() => setUnlockOpen(false)} aria-label="Close password prompt"><X size={17}/></button><span className="section-kicker">AUTHORIZED SESSION</span><h4>Unlock hands-free mode</h4><p>Enter your account password before voice commands can place an order.</p><label>Password<input type="password" autoFocus value={unlockPassword} onChange={event => setUnlockPassword(event.target.value)} required /></label><button type="submit" className="tfai-unlock-button" disabled={unlockBusy}>{unlockBusy ? 'Verifying…' : 'Unlock hands-free'}</button></form></div>}
   </section></div>
