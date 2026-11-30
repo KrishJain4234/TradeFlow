@@ -146,6 +146,7 @@ class AssistantRequest(BaseModel):
     language: str = "en"
     dictionary: dict[str, str] = Field(default_factory=dict, max_length=100)
     input_method: Literal["typed", "speech"] = "typed"
+    history: list[dict[str, str]] = Field(default_factory=list, max_length=12)
 
     @field_validator("dictionary")
     @classmethod
@@ -662,7 +663,7 @@ def assistant(request: AssistantRequest, http_request: Request):
             "currency_values_inr": [float((a or b).replace(",", "")) for a, b in currencies]}
 
     if _learned_research_match(normalized) or any(word in folded for word in ("why", "today", "falling", "down", "movement", "announcement", "latest", "news", "week", "overview", "ratio", "ratios", "sector", "kyun", "क्यों", "गिर", "समाचार", "आज", "ಕಡಿಮ", "ಇಳಿಯ", "ಏಕೆ", "घट", "घसर", "குறை", "வீழ", "செய்தி", "пડ", "આજે", "કેમ", "સમાચાર")):
-        agent_answer = run_agent(normalized, language, request.dictionary)
+        agent_answer = run_agent(normalized, language, request.dictionary, history=request.history)
         if agent_answer:
             if set(agent_answer.get("used_tools", [])) & {"get_market_price", "get_stock_information", "search_market_news", "search_indian_market_news"}:
                 _remember_research_query(original)
