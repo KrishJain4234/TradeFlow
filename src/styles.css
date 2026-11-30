@@ -681,6 +681,11 @@ footer { color:#777; background:#fff; }footer .logo,footer .logo-flow { color:#1
 .tfai-message>b { color: #777; }
 .tfai-message>b span { color: #555; }
 .tfai-message p { color: #222; }
+.tfai-md { margin-top: 5px; display: flex; flex-direction: column; gap: 6px; }
+.tfai-md p { margin: 0; font-size: 12.5px; line-height: 1.55; }
+.tfai-md-heading { margin-top: 4px; font-size: 12.5px; font-weight: 700; color: #111827; letter-spacing: -.01em; }
+.tfai-md-list { margin: 2px 0 0; padding-left: 16px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; line-height: 1.5; color: #222; }
+.tfai-md-code { padding: 1px 4px; border-radius: 4px; background: rgba(0, 0, 0, 0.08); font-size: 11px; }
 .tfai-status,.tfai-notice { color: #666; }
 .tfai-notice { color: #555; background: #f1f1f1; }
 .tfai-preview,.tfai-source { color: #777; }
