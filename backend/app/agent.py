@@ -359,7 +359,18 @@ def run_agent(
                 if role in {"user", "assistant"} and content:
                     messages.append({"role": role, "content": content[:1500]})
         messages.append({"role": "user", "content": prompt})
-        tools = _openai_tools()
+        try:
+            portfolio_ctx = _run_tool("get_portfolio_summary", {}, dictionary)
+            if portfolio_ctx and portfolio_ctx.get("available"):
+                messages.insert(
+                    1,
+                    {
+                        "role": "system",
+                        "content": f"Current user portfolio data (JSON): {json.dumps(portfolio_ctx, default=str)[:4000]}",
+                    },
+                )
+        except Exception:
+            pass
         all_sources: list[dict[str, Any]] = []
         used_tools: list[str] = []
         action_payload: dict[str, Any] | None = None
@@ -375,8 +386,6 @@ def run_agent(
                     "model": model,
                     "max_tokens": 700,
                     "messages": messages,
-                    "tools": tools,
-                    "tool_choice": "auto",
                 },
                 timeout=25.0,
             )
