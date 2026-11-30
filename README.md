@@ -83,44 +83,43 @@ docker-compose.yml  Local 3-container stack (postgres + backend + frontend)
 Copy `.env.example` to `.env` in the repository root. Never commit real secret keys or database passwords to Git.
 
 ```env
-# Runtime (used by Render)
+# TradeFlow Environment Configuration
+# Copy to .env for local overrides (or paste into Render's "Add from .env").
+# App MUST start cleanly with zero API keys!
+
+# Runtime (for Render deployment)
 PYTHON_VERSION=3.12.7
 
-# Database
-# Local Docker Compose default:
-# DATABASE_URL=postgresql://tradeflow:tradeflow@postgres:5432/tradeflow
-# Production / Supabase Session Pooler (port 5432):
-DATABASE_URL=postgresql://postgres.<PROJECT_REF>:<YOUR_DB_PASSWORD>@aws-0-ap-south-1.pooler.supabase.com:5432/postgres
-POSTGRES_DB=tradeflow
-POSTGRES_PASSWORD=tradeflow
+# Database (Default: local Docker Postgres. For Render/Supabase, use your Session Pooler URI)
+DATABASE_URL=postgresql://postgres.etsrmaqbumdayqbvemkh:kHzpOaqg64BvDGnK@aws-0-ap-south-1.pooler.supabase.com:5432/postgres
+# DATABASE_URL=postgresql://postgres.<PROJECT_REF>:<DB_PASSWORD>@aws-0-<REGION>.pooler.supabase.com:5432/postgres?sslmode=require
 POSTGRES_USER=tradeflow
+POSTGRES_PASSWORD=tradeflow
+POSTGRES_DB=tradeflow
 
-# Security & CORS
-SECRET_KEY=<YOUR_LONG_RANDOM_SECRET_KEY>
+# Security (change SECRET_KEY in production; add your Render URL to CORS_ORIGINS)
+SECRET_KEY=trade-flow-kajbhdk232jab323jkdak789327986kjg354k34hk5g43hk5gkh3g4hk5
 SESSION_COOKIE_NAME=tradeflow_session
 CORS_ORIGINS=http://localhost:5173,http://localhost:3000
 
-# Market Data
+# Market Data (Demo seeded data is default; set true to enable yfinance with 60s cache)
 ENABLE_YFINANCE=false
 
-# AI / LLM (Pollinations primary; Anthropic optional)
+# Optional AI & Voice Keys (Pollinations works without a key; add Sarvam key for TTS)
 ENABLE_POLLINATIONS=true
-POLLINATIONS_API_KEY=<YOUR_POLLINATIONS_API_KEY>
-POLLINATIONS_BASE_URL=https://gen.pollinations.ai/v1
-POLLINATIONS_MODEL=openai/gpt-5.4-nano
+POLLINATIONS_API_KEY=
+POLLINATIONS_MODEL=openai
+POLLINATIONS_BASE_URL=https://text.pollinations.ai/openai
 ANTHROPIC_API_KEY=
 ANTHROPIC_MODEL=claude-sonnet-5-5
-
-# Speech-to-Text: Nivesh on Modal (Primary) + Sarvam AI (Backup STT, Translation & TTS)
-NIVESH_TRANSCRIBE_URL=https://marmikjain5--tradeflow-nivesh-niveshservice-transcribe.us-east.modal.run
-NIVESH_TRANSCRIBE_TIMEOUT_SECONDS=180
-MODAL_PROXY_TOKEN_ID=<YOUR_MODAL_PROXY_TOKEN_ID>
-MODAL_PROXY_TOKEN_SECRET=<YOUR_MODAL_PROXY_TOKEN_SECRET>
-
-SARVAM_API_KEY=<YOUR_SARVAM_API_KEY>
+SARVAM_API_KEY=sk_16up96f3_0wEzrYwy1gKtJLGaZWgtxIXX
 SARVAM_TTS_MODEL=bulbul:v4-flash
 SARVAM_TTS_SPEAKER=shubh_enhi_ads
 WISPR_API_KEY=
+NIVESH_TRANSCRIBE_URL=https://marmikjain5--tradeflow-nivesh-niveshservice-transcribe.us-east.modal.run
+MODAL_PROXY_TOKEN_ID=wk-QJ8scWbI1m80RXZnM6Sjyc
+MODAL_PROXY_TOKEN_SECRET=ws-yExPMzCflpt5Re1gRskDMW
+NIVESH_TRANSCRIBE_TIMEOUT_SECONDS=180
 ```
 
 ---
