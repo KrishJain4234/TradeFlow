@@ -61,6 +61,70 @@ function PortfolioSummaryCard({ reply }: { reply: Reply }) {
   )
 }
 
+function renderInlineMarkdown(line: string): React.ReactNode[] {
+  const parts = line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return <strong key={idx}>{part.slice(2, -2)}</strong>
+    }
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return <code key={idx} className="tfai-md-code">{part.slice(1, -1)}</code>
+    }
+    return part
+  })
+}
+
+function FormattedMessage({ text }: { text: string }) {
+  const lines = text.split(/\r?\n/)
+  const blocks: React.ReactNode[] = []
+  let listItems: string[] = []
+  let listOrdered = false
+
+  const flushList = (keyPrefix: number) => {
+    if (!listItems.length) return
+    const Tag = listOrdered ? 'ol' : 'ul'
+    blocks.push(
+      <Tag className="tfai-md-list" key={`list-${keyPrefix}`}>
+        {listItems.map((item, idx) => <li key={idx}>{renderInlineMarkdown(item)}</li>)}
+      </Tag>
+    )
+    listItems = []
+  }
+
+  lines.forEach((rawLine, idx) => {
+    const line = rawLine.trim()
+    if (!line) {
+      flushList(idx)
+      return
+    }
+    const headingMatch = line.match(/^#{1,4}\s+(.+)$/)
+    if (headingMatch) {
+      flushList(idx)
+      blocks.push(<div className="tfai-md-heading" key={`h-${idx}`}>{renderInlineMarkdown(headingMatch[1])}</div>)
+      return
+    }
+    const bulletMatch = line.match(/^[-*•]\s+(.+)$/)
+    if (bulletMatch) {
+      if (listItems.length && listOrdered) flushList(idx)
+      listOrdered = false
+      listItems.push(bulletMatch[1])
+      return
+    }
+    const numMatch = line.match(/^\d+[.)]\s+(.+)$/)
+    if (numMatch) {
+      if (listItems.length && !listOrdered) flushList(idx)
+      listOrdered = true
+      listItems.push(numMatch[1])
+      return
+    }
+    flushList(idx)
+    blocks.push(<p key={`p-${idx}`}>{renderInlineMarkdown(line)}</p>)
+  })
+  flushList(lines.length)
+
+  return <div className="tfai-md">{blocks}</div>
+}
+
 export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = true, onNavigate, onPortfolioUpdate }: {
   onClose: () => void
   initialPrompt?: string
@@ -466,7 +530,7 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
       {messages.map((message,index) => (
         <article className={'tfai-message ' + message.role} key={index + '-' + message.text.slice(0,12)}>
           <b>{message.role==='assistant'?'TRADEFLOW':'YOU'}{message.reply?.intent&&<span> · {message.reply.intent.replaceAll('_',' ')}</span>}</b>
-          <p>{message.text}</p>
+          <FormattedMessage text={message.text} />
           {message.reply?.ui_action === 'PORTFOLIO_UPDATED' && message.reply.action_payload && (
             <PortfolioSummaryCard reply={message.reply} />
           )}
