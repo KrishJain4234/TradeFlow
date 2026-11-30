@@ -6,3 +6,15 @@ __pycache__
 **/__pycache__
 *.py[cod]
 .pytest_cache
+dist
+build
+coverage
+docs
+infra
+scripts
+*.zip
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.onnx

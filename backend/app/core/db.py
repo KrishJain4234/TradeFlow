@@ -1,12 +1,21 @@
 from urllib.parse import parse_qs, urlparse
+import re
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
 from app.core.config import settings
 
-db_url = settings.DATABASE_URL
-if db_url.startswith("postgres://"):
-    db_url = db_url.replace("postgres://", "postgresql://", 1)
+def normalize_database_url(database_url: str) -> str:
+    """Normalize supported Postgres aliases to the installed psycopg2 driver."""
+    return re.sub(
+        r"^postgres(?:ql)?(?:\+psycopg)?://",
+        "postgresql+psycopg2://",
+        database_url,
+        count=1,
+    )
+
+
+db_url = normalize_database_url(settings.DATABASE_URL)
 
 parsed = urlparse(db_url)
 host = (parsed.hostname or "").lower()

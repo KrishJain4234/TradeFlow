@@ -9,7 +9,16 @@ export default defineConfig(({ mode }) => {
     server: {
       watch: {
         usePolling: env.VITE_USE_POLLING === 'true',
-        interval: 500,
+        interval: 1500,
+        ignored: [
+          '**/node_modules/**',
+          '**/.git/**',
+          '**/.venv/**',
+          '**/backend/**',
+          '**/dist/**',
+          '**/__pycache__/**',
+          '**/docs/**',
+        ],
       },
     },
   }
