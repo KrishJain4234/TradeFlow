@@ -98,6 +98,11 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
   const pendingHandsFreeOrderRef = useRef<PendingHandsFreeOrder | null>(null)
   const fromVoice = useRef(false)
   const forceBrowserVoice = useRef(false)
+  const speechAudio = useRef<HTMLAudioElement | null>(null)
+  const speechObjectUrl = useRef<string | null>(null)
+  const speechRequest = useRef<AbortController | null>(null)
+  const speechRun = useRef(0)
+  const speechBusy = useRef(false)
   useEffect(() => { localStorage.setItem('tradeflow-reply-language', language) }, [language])
   useEffect(() => { localStorage.setItem('tradeflow-input-language', inputLanguage) }, [inputLanguage])
   useEffect(() => { localStorage.setItem('tradeflow-dictionary', JSON.stringify(dictionary)) }, [dictionary])
@@ -105,24 +110,45 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
   useEffect(() => { handsFreeRef.current = handsFree }, [handsFree])
   useEffect(() => { handsFreeUnlockedRef.current = handsFreeUnlocked }, [handsFreeUnlocked])
   useEffect(() => { pendingHandsFreeOrderRef.current = pendingHandsFreeOrder }, [pendingHandsFreeOrder])
-  useEffect(() => () => { window.clearTimeout(silence.current); rec.current?.stop(); if (capture.current) { capture.current.stream.getTracks().forEach(track=>track.stop()); void capture.current.context.close() }; window.speechSynthesis?.cancel() }, [])
+  useEffect(() => () => { window.clearTimeout(silence.current); rec.current?.stop(); if (capture.current) { capture.current.stream.getTracks().forEach(track=>track.stop()); void capture.current.context.close() }; speechRequest.current?.abort(); speechAudio.current?.pause(); if (speechObjectUrl.current) URL.revokeObjectURL(speechObjectUrl.current); window.speechSynthesis?.cancel() }, [])
+
+  function stopSpeaking() {
+    speechRun.current += 1
+    speechRequest.current?.abort(); speechRequest.current = null
+    speechAudio.current?.pause(); speechAudio.current = null
+    if (speechObjectUrl.current) { URL.revokeObjectURL(speechObjectUrl.current); speechObjectUrl.current = null }
+    window.speechSynthesis?.cancel()
+    speechBusy.current = false
+  }
 
   async function speak(text: string, outputLanguage = language) {
+    stopSpeaking()
+    const run = speechRun.current
+    speechBusy.current = true
+    const controller = new AbortController()
+    speechRequest.current = controller
     try {
-      const response = await fetch(`${API}/api/voice/speak`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,language:outputLanguage})})
+      const response = await fetch(`${API}/api/voice/speak`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,language:outputLanguage}),signal:controller.signal})
+      if (run !== speechRun.current) return
       if (response.ok) {
         const url = URL.createObjectURL(await response.blob())
+        if (run !== speechRun.current) { URL.revokeObjectURL(url); return }
+        speechObjectUrl.current = url
         const audio = new Audio(url)
-        audio.onended = () => URL.revokeObjectURL(url)
+        speechAudio.current = audio
+        audio.onended = () => { URL.revokeObjectURL(url); if (speechObjectUrl.current === url) speechObjectUrl.current = null; if (speechAudio.current === audio) speechAudio.current = null; if (run === speechRun.current) speechBusy.current = false }
+        audio.onerror = () => { URL.revokeObjectURL(url); if (speechObjectUrl.current === url) speechObjectUrl.current = null; if (speechAudio.current === audio) speechAudio.current = null; if (run === speechRun.current) speechBusy.current = false }
         await audio.play()
+        if (run === speechRun.current) speechRequest.current = null
         return
       }
-    } catch { /* use the final browser fallback below */ }
-    if (!window.speechSynthesis) { setNotice('Speech playback is unavailable; the answer is shown as text.'); return }
-    window.speechSynthesis.cancel()
+    } catch (error) { if ((error as Error).name === 'AbortError' || run !== speechRun.current) return }
+    if (run !== speechRun.current) return
+    if (!window.speechSynthesis) { speechBusy.current = false; setNotice('Speech playback is unavailable; the answer is shown as text.'); return }
     const utterance = new SpeechSynthesisUtterance(text)
     utterance.lang = getSpeechLocale(outputLanguage)
-    utterance.onerror = () => setNotice('Speech playback failed; the answer is shown as text.')
+    utterance.onend = () => { if (run === speechRun.current) speechBusy.current = false }
+    utterance.onerror = () => { if (run === speechRun.current) { speechBusy.current = false; setNotice('Speech playback failed; the answer is shown as text.') } }
     window.speechSynthesis.speak(utterance)
   }
 
@@ -168,12 +194,15 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
       if (reply.ui_action === 'PORTFOLIO_UPDATED') {
         onPortfolioUpdate?.()
       }
-      if (handsFreeRef.current) speak(reply.message, reply.response_language || 'en')
+      if (handsFreeRef.current) {
+        setNotice('Speaking reply…')
+        await speak(reply.message, reply.response_language || 'en')
+      }
     } catch {
       setMessages(current => [...current, {role:'assistant', text:'The local assistant service is unavailable. Start the FastAPI service or use typed input after it is running.'}])
     } finally {
       setBusy(false)
-      if (handsFreeRef.current) window.setTimeout(startVoice, 250)
+      if (handsFreeRef.current && !speechBusy.current) window.setTimeout(startVoice, 250)
     }
   }
 
@@ -222,9 +251,9 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
       ])
       onPortfolioUpdate?.()
       if (fromHandsFree) {
-        setNotice('Order placed by voice.')
+        setNotice('Speaking order confirmation…')
         await speak(confirmText)
-        if (handsFreeRef.current) window.setTimeout(startVoice, 250)
+        if (handsFreeRef.current && !speechBusy.current) window.setTimeout(startVoice, 250)
       }
     } catch {
       setNotice('Unable to reach the order service. Ensure the backend is running.')
@@ -254,7 +283,7 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
   }
 
   function disableHandsFree() {
-    handsFreeRef.current = false; setHandsFree(false); setHandsFreeUnlocked(false); handsFreeUnlockedRef.current = false; setPendingHandsFreeOrder(null); pendingHandsFreeOrderRef.current = null; stopVoice(); window.speechSynthesis?.cancel()
+    handsFreeRef.current = false; setHandsFree(false); setHandsFreeUnlocked(false); handsFreeUnlockedRef.current = false; setPendingHandsFreeOrder(null); pendingHandsFreeOrderRef.current = null; stopVoice(); stopSpeaking()
   }
 
   function startVoice() {

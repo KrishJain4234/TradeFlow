@@ -77,11 +77,14 @@ main { background: #f8fafc; color: #132033; }.hero-shell { position: relative; m
 .tfai-source { color:#9eb5ca; }
 .tfai-listen { display:flex; align-items:center; gap:5px; margin-top:7px; padding:0; border:0; color:#85c5ff; background:transparent; font-size:10px; }
 .tfai-action { margin:7px 6px 0 0; padding:5px 8px; border:1px solid #42617b; border-radius:6px; color:#d3e8f8; background:#20384c; font-size:10px; }
-.tfai-composer { display:flex; align-items:center; gap:8px; padding:5px; border:1px solid #42566a; border-radius:10px; background:#152332; }
-.tfai-composer input,.tfai-tools input { min-width:0; flex:1; padding:9px; border:0; outline:0; color:#edf4fb; background:transparent; font-size:12px; }
-.tfai-composer input::placeholder,.tfai-tools input::placeholder { color:#8295a8; }
+.tfai-composer { display:flex; align-items:center; gap:10px; padding:5px 0; border:0; border-radius:0; background:transparent; }
+.tfai-composer input { min-width:0; flex:1; height:48px; box-sizing:border-box; padding:0 18px; border:0; border-radius:999px; outline:0; color:#edf4fb; background:#555; font-size:12px; }
+.tfai-tools input { min-width:0; flex:1; padding:9px; border:0; outline:0; color:#edf4fb; background:transparent; font-size:12px; }
+.tfai-composer input::placeholder { color:rgba(255,255,255,.88); }
+.tfai-tools input::placeholder { color:#8295a8; }
 .tfai-composer button { display:grid; place-items:center; width:35px; height:35px; border:0; border-radius:8px; color:#dbeeff; background:#287ec5; }
-.tfai-composer button:first-child { color:#8cc8ff; background:#20384c; }
+.tfai-composer button:first-child { width:40px; height:40px; flex:0 0 40px; border-radius:50%; color:#fff; background:#16a34a; }
+.tfai-composer button:first-child:hover { background:#15803d; }
 .tfai-composer button.tfai-recording { color:#ffd6d6; background:#733c43; }
 .tfai-composer button:disabled { opacity:.4; }
 .tfai-lower { display:grid; grid-template-columns:1fr; gap:13px; margin-top:14px; }
@@ -430,11 +433,13 @@ footer { color:#777; background:#fff; }footer .logo,footer .logo-flow { color:#1
 .tfai-preview { color:#795d00; }.tfai-source { color:#777; }
 .tfai-listen { color:#333; }
 .tfai-action { border-color:#d5d5d5; color:#333; background:#f5f5f5; }
-.tfai-composer { border-color:#d5d5d5; background:#f5f5f5; }
-.tfai-composer input,.tfai-tools input { color:#111; }
-.tfai-composer input::placeholder,.tfai-tools input::placeholder { color:#999; }
+.tfai-composer input { color:#fff; }
+.tfai-tools input { color:#111; }
+.tfai-composer input::placeholder { color:rgba(255,255,255,.9); }
+.tfai-tools input::placeholder { color:#999; }
 .tfai-composer button { color:#fff; background:#111; }
-.tfai-composer button:first-child { color:#111; background:#e8e8e8; }
+.tfai-composer button:first-child { color:#fff; background:#16a34a; }
+.tfai-composer button:first-child:hover { background:#15803d; }
 .tfai-composer button.tfai-recording { color:#fff; background:#c62828; }
 .tfai-lower section>b,.tfai-tools section>b { color:#222; }
 .tfai-preset-list button { border-color:#aaa; color:#555; background:#fff; }
@@ -672,11 +677,13 @@ footer { color:#777; background:#fff; }footer .logo,footer .logo-flow { color:#1
 .tfai-preview,.tfai-source { color: #777; }
 .tfai-listen { color: #555; }
 .tfai-action { border-color: #cfcfcf; color: #333; background: #f4f4f4; }
-.tfai-composer { border-color: #cfcfcf; background: #f2f2f2; }
-.tfai-composer input,.tfai-tools input { color: #111; }
-.tfai-composer input::placeholder,.tfai-tools input::placeholder { color: #999; }
+.tfai-composer input { color:#fff; }
+.tfai-tools input { color:#111; }
+.tfai-composer input::placeholder { color:rgba(255,255,255,.9); }
+.tfai-tools input::placeholder { color:#999; }
 .tfai-composer button { color: #fff; background: #111; }
-.tfai-composer button:first-child { color: #333; background: #e2e2e2; }
+.tfai-composer button:first-child { color: #fff; background: #16a34a; }
+.tfai-composer button:first-child:hover { background: #15803d; }
 .tfai-composer button.tfai-recording { color: #fff; background: #555; }
 .tfai-lower section>b,.tfai-tools section>b { color: #333; }
 .tfai-preset-list button { border-color: #cfcfcf; color: #666; }
@@ -697,14 +704,7 @@ footer { color:#777; background:#fff; }footer .logo,footer .logo-flow { color:#1
   .nav-actions .account-button { min-width: max-content; padding: 0 11px; }
 }
 
-.hero-copy { margin-left: auto; margin-right: auto; text-align: center; }
-.hero-copy p { margin-left: auto; margin-right: auto; }
-.hero-kicker { display: block; margin-bottom: 18px; color: #777; font-size: 11px; font-weight: 700; letter-spacing: .2em; }
-.hero-detail { display: flex; justify-content: center; align-items: center; gap: 13px; margin-top: 28px; color: #777; font-size: 11px; letter-spacing: .02em; }
-.hero-detail i { width: 3px; height: 3px; border-radius: 50%; background: #aaa; }
 @media (max-width: 760px) {
-  .hero-kicker { margin-bottom: 13px; font-size: 9px; }
-  .hero-detail { display: none; }
   .hero-shell { min-height: 0; padding-bottom: 10px; }
   .hero-visual { width: min(100%, 420px); margin-left: auto; margin-right: auto; min-height: 260px; }
   .welcome-strip { margin-top: 80px; padding-top: 0; text-align: center; }
@@ -725,4 +725,56 @@ footer { color:#777; background:#fff; }footer .logo,footer .logo-flow { color:#1
   .float-card-voice { right: 12%; bottom: 8%; }
   .hero-glow { width: 110vw; right: -20%; bottom: -5%; }
   .welcome-strip { margin-top: 72px; }
+}
+
+.market-categories-section { width: min(1120px, calc(100% - 64px)); margin: 34px auto 10px; }
+.market-categories-heading { max-width: 660px; margin: 0 auto 28px; text-align: center; }
+.market-categories-heading h2 { margin: 9px 0 10px; color: #132033; font-family: 'Space Grotesk', sans-serif; font-size: clamp(28px, 3.3vw, 40px); line-height: 1.12; letter-spacing: -.055em; }
+.market-categories-heading p { margin: 0; color: #718094; font-size: 14px; line-height: 1.6; }
+.market-category-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.market-category-column { display: grid; align-content: start; gap: 16px; min-width: 0; }
+.market-category-card { position: relative; display: flex; min-width: 0; flex-direction: column; overflow: hidden; padding: 22px; border: 1px solid #e1e9f2; border-radius: 20px; color: #142337; background: linear-gradient(145deg, #fff 5%, #f7faff 100%); box-shadow: 0 10px 28px rgba(25, 46, 72, .045); text-align: left; cursor: pointer; transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
+.market-category-card:hover { transform: translateY(-3px); border-color: #b8d5f5; box-shadow: 0 18px 34px rgba(25, 70, 120, .11); }
+.market-category-card:focus-visible { outline: 3px solid #1677e8; outline-offset: 3px; }
+.market-category-stocks { min-height: 332px; background: radial-gradient(ellipse at 86% 12%, rgba(22, 119, 232, .09), transparent 40%), linear-gradient(145deg, #fff 5%, #f5f9ff 100%); }
+.market-category-bonds { min-height: 204px; background: radial-gradient(ellipse at 90% 10%, rgba(22, 163, 106, .09), transparent 38%), #fff; }
+.market-category-etfs { min-height: 204px; background: radial-gradient(ellipse at 86% 10%, rgba(125, 91, 220, .09), transparent 40%), #fff; }
+.market-category-ipos { min-height: 332px; background: radial-gradient(ellipse at 90% 10%, rgba(244, 155, 60, .12), transparent 42%), linear-gradient(145deg, #fff 5%, #fffcf8 100%); }
+.market-category-top { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; color: #8a9aab; }
+.market-category-icon { display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid #d5e7fc; border-radius: 13px; color: #1677e8; background: #edf6ff; }
+.market-category-icon-green { border-color: #d3efe3; color: #14945f; background: #eefaf4; }
+.market-category-icon-purple { border-color: #e4dbfa; color: #7655cf; background: #f5f1ff; }
+.market-category-icon-orange { border-color: #f7e3ca; color: #cf7a18; background: #fff6ea; }
+.market-category-copy { position: relative; z-index: 1; margin-top: 19px; }
+.market-category-copy h3 { margin: 0 0 7px; color: #17283e; font-family: 'Space Grotesk', sans-serif; font-size: 21px; letter-spacing: -.035em; }
+.market-category-copy p { max-width: 310px; margin: 0; color: #718094; font-size: 13px; line-height: 1.55; }
+.market-category-chart { position: relative; height: 113px; margin: auto -2px -3px; padding-top: 8px; }
+.market-category-chart svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.market-category-chart > span { position: absolute; right: 2px; bottom: 1px; display: flex; align-items: center; gap: 4px; color: #1677e8; font-size: 12px; font-weight: 700; }
+.market-category-link { position: relative; z-index: 1; display: flex; align-items: center; gap: 4px; margin-top: auto; padding-top: 16px; color: #1677e8; font-size: 12px; font-weight: 700; }
+.market-category-rupee { position: absolute; right: 20px; bottom: 0; color: rgba(20, 148, 95, .09); font-family: 'Space Grotesk', sans-serif; font-size: 120px; font-weight: 700; line-height: 1; pointer-events: none; }
+.market-category-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 13px; }
+.market-category-pills span { padding: 5px 8px; border: 1px solid #e9e3f7; border-radius: 999px; color: #7655cf; background: rgba(255, 255, 255, .75); font-size: 9px; font-weight: 700; letter-spacing: .06em; }
+.market-category-etfs .market-category-link { padding-top: 10px; }
+.market-category-ipo-preview { display: grid; gap: 7px; margin-top: auto; padding: 12px; border: 1px solid rgba(226, 232, 240, .9); border-radius: 12px; background: rgba(255, 255, 255, .78); }
+.market-category-ipo-preview span { display: flex; align-items: center; gap: 7px; color: #637287; font-size: 10px; }
+.market-category-ipo-preview i { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: #f0a244; }
+.market-category-ipo-preview b { margin-left: auto; color: #9aa5b2; font-size: 9px; font-weight: 600; }
+.market-category-ipos .market-category-link { padding-top: 13px; }
+@media (max-width: 900px) {
+  .market-category-grid { gap: 12px; }
+  .market-category-column { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .market-category-card { min-height: 242px; padding: 18px; }
+  .market-category-stocks, .market-category-ipos { min-height: 280px; }
+}
+@media (max-width: 600px) {
+  .market-categories-section { width: calc(100% - 32px); margin-top: 26px; }
+  .market-categories-heading { margin-bottom: 20px; text-align: left; }
+  .market-categories-heading h2 { max-width: 440px; font-size: 30px; }
+  .market-categories-heading p { font-size: 13px; }
+  .market-category-grid, .market-category-column { grid-template-columns: minmax(0, 1fr); gap: 11px; }
+  .market-category-card { min-height: 210px; padding: 19px; border-radius: 17px; }
+  .market-category-stocks { min-height: 260px; }
+  .market-category-ipos { min-height: 275px; }
+  .market-category-chart { height: 96px; }
 }

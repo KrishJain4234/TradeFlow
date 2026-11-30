@@ -75,7 +75,7 @@ def audio_duration_seconds(audio_bytes: bytes) -> float:
     volumes={"/model-cache": MODEL_VOLUME},
     secrets=[modal.Secret.from_name("huggingface-secret")],
     timeout=180,
-    scaledown_window=300,
+    scaledown_window=10,
 )
 class NiveshService:
     @modal.enter()

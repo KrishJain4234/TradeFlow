@@ -145,6 +145,15 @@ class ProviderAdapterTests(unittest.TestCase):
         self.assertEqual(result["articles"][0]["publisher"], "Moneycontrol")
         self.assertIn("Indian financial RSS", result["data_label"])
 
+    def test_market_quotes_do_not_expose_provider_exception_details(self):
+        with patch("app.providers.market_snapshot", side_effect=RuntimeError("private provider response")):
+            result = providers.market_quotes(["TCS"])
+
+        self.assertEqual(
+            result["errors"],
+            [{"symbol": "TCS", "message": "Market data is currently unavailable."}],
+        )
+
     def test_agent_navigate_to_page_tool_resolves_hdfc_flexi_cap(self):
         result = agent._run_tool("navigate_to_page", {"page": "mutual_fund_detail", "fund_name": "HDFC flexi cap mutual fund"}, {})
         self.assertTrue(result["navigated"])
