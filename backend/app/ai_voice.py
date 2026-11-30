@@ -260,18 +260,20 @@ def response(intent: str, message: str, language: str, **values) -> dict:
 
 
 def api_not_set_response(language: str, **base) -> dict:
-    """Return the intentionally minimal response used when no AI provider works.
-
-    Keeping this separate from the old deterministic demo responses prevents the
-    assistant from silently presenting stale demo knowledge as a live answer.
-    """
+    """Return a clear message explaining what the AI assistant API does when no key is set."""
+    msg = (
+        "API key not configured: No AI provider key (POLLINATIONS_API_KEY or ANTHROPIC_API_KEY) is set.\n"
+        "This endpoint powers TradeFlow's conversational assistant—understanding English and Indian-language queries, "
+        "researching NSE stocks, and preparing review-only order previews.\n"
+        "Add POLLINATIONS_API_KEY or ANTHROPIC_API_KEY to .env (and SARVAM_API_KEY for regional translation) to enable live AI responses."
+    )
     return response(
         "API_NOT_SET",
-        "API not set",
+        msg,
         language,
         **base,
         mode="unavailable",
-        data_label="API not set",
+        data_label="API key not configured",
         response_language="en",
         suggested_actions=[],
     )
@@ -295,7 +297,13 @@ def transcribe_voice(request: TranscriptionRequest, http_request: Request):
     try:
         return providers.transcribe_audio(request.audio, request.language, request.dictionary)
     except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail="API not set") from exc
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "API key not configured: Neither NIVESH_TRANSCRIBE_URL (Modal Whisper) nor SARVAM_API_KEY (backup STT) is configured. "
+                "This endpoint converts recorded voice audio in English and Indian languages into text transcripts for the TradeFlow assistant."
+            ),
+        ) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
@@ -306,7 +314,13 @@ def speak(request: SpeechRequest, http_request: Request):
     enforce_rate_limit(http_request, "tts", 20)
     result = providers.synthesize(request.text, request.language)
     if not result:
-        raise HTTPException(status_code=503, detail="Server speech unavailable; use browser speech synthesis.")
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "API key not configured: SARVAM_API_KEY is not configured for server-side Text-to-Speech. "
+                "This endpoint converts TradeFlow's replies into natural Indian-language speech (falling back to browser SpeechSynthesis when unavailable)."
+            ),
+        )
     audio, content_type, provider = result
     return Response(content=audio, media_type=content_type, headers={"X-TradeFlow-TTS-Provider": provider})
 
@@ -317,7 +331,12 @@ def predefined_queries():
 @router.post("/api/education/explain")
 def explain(request: ExplainRequest):
     if not ((providers.get_anthropic_key() or "").strip() or (providers.get_pollinations_key() or "").strip()):
-        return {"term": request.term, "message": "API not set", "definition": "API not set", "example": "", "language": "en", "response_language": "en", "mode": "unavailable", "source": "unavailable"}
+        msg = (
+            "API key not configured: No AI provider key (POLLINATIONS_API_KEY or ANTHROPIC_API_KEY) is set. "
+            "This endpoint explains financial terms (such as P/E ratio, market cap, and SIP) in simple language "
+            "and translates explanations into your selected Indian language when configured."
+        )
+        return {"term": request.term, "message": msg, "definition": msg, "example": "", "language": "en", "response_language": "en", "mode": "unavailable", "source": "unavailable"}
     key = re.sub(r"[^a-z0-9 ]", "", request.term.casefold()).strip()
     for glossary_key, item in GLOSSARY.items():
         if key == glossary_key or key in (item["term"].casefold(), item["term"].casefold().replace("-", " ")):
