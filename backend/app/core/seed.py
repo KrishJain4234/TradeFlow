@@ -186,6 +186,9 @@ def seed_database(db: Session) -> None:
 
     db.commit()
 
+    from app.market.cache import seed_market_caches
+    seed_market_caches(db)
+
 
 def run_seed():
     Base.metadata.create_all(bind=engine)

@@ -74,6 +74,7 @@ export default function StockScreenerPage({ onBack }: { onBack: () => void }) {
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(false)
+  const [refreshingLive, setRefreshingLive] = useState(false)
   const [asOf, setAsOf] = useState<string | null>(null)
   const [sortBy, setSortBy] = useState<SortKey>('market_cap_cr')
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
@@ -88,6 +89,15 @@ export default function StockScreenerPage({ onBack }: { onBack: () => void }) {
   const [note, setNote] = useState('')
   const perPage = 20
   const abortRef = useRef<AbortController | null>(null)
+  const pollTimer = useRef<number | null>(null)
+  const pollCount = useRef(0)
+
+  const clearPoll = useCallback(() => {
+    if (pollTimer.current !== null) {
+      window.clearTimeout(pollTimer.current)
+      pollTimer.current = null
+    }
+  }, [])
 
   const hasFilters =
     filters.sector !== '' ||
@@ -96,11 +106,21 @@ export default function StockScreenerPage({ onBack }: { onBack: () => void }) {
     filters.peMax !== '' ||
     filters.capType !== 'All'
 
-  const fetchData = useCallback(async (pg: number, sb: SortKey, sd: 'asc' | 'desc', f: Filters) => {
-    if (abortRef.current) abortRef.current.abort()
-    abortRef.current = new AbortController()
-
-    setLoading(true)
+  const fetchData = useCallback(async (
+    pg: number,
+    sb: SortKey,
+    sd: 'asc' | 'desc',
+    f: Filters,
+    forceRefresh = false,
+    isPoll = false,
+  ) => {
+    if (!isPoll) {
+      if (abortRef.current) abortRef.current.abort()
+      abortRef.current = new AbortController()
+      setLoading(true)
+      pollCount.current = 0
+      clearPoll()
+    }
     try {
       const params = new URLSearchParams({
         sort_by: sb,
@@ -109,6 +129,7 @@ export default function StockScreenerPage({ onBack }: { onBack: () => void }) {
         per_page: String(perPage),
       })
       if (f.sector) params.set('sector', f.sector)
+      if (forceRefresh) params.set('refresh', 'true')
 
       let capMin = f.marketCapMin
       let capMax = f.marketCapMax
@@ -121,25 +142,38 @@ export default function StockScreenerPage({ onBack }: { onBack: () => void }) {
       if (capMax) params.set('market_cap_max', capMax)
       if (f.peMax) params.set('pe_max', f.peMax)
 
-      const res = await fetch(`${API}/api/screener/stocks?${params}`, { signal: abortRef.current.signal })
+      const res = await fetch(`${API}/api/screener/stocks?${params}`, {
+        signal: abortRef.current?.signal,
+      })
       if (!res.ok) throw new Error('screener error')
-      const json = await res.json() as { results: StockRow[]; total: number; as_of: string }
+      const json = await res.json() as { results: StockRow[]; total: number; as_of: string; refreshing?: boolean }
       setRows(json.results)
       setTotal(json.total)
       setAsOf(json.as_of)
+
+      const isRefreshing = Boolean(json.refreshing)
+      setRefreshingLive(isRefreshing)
+      if (isRefreshing && pollCount.current < 20) {
+        pollCount.current += 1
+        pollTimer.current = window.setTimeout(() => {
+          void fetchData(pg, sb, sd, f, false, true)
+        }, 3000)
+      }
     } catch (e: unknown) {
-      if (e instanceof Error && e.name !== 'AbortError') {
+      if (e instanceof Error && e.name !== 'AbortError' && !isPoll) {
         setRows([])
         setTotal(0)
       }
+      setRefreshingLive(false)
     } finally {
-      setLoading(false)
+      if (!isPoll) setLoading(false)
     }
-  }, [])
+  }, [clearPoll])
 
   useEffect(() => {
-    void fetchData(page, sortBy, sortDir, filters)
-  }, [fetchData, page, sortBy, sortDir, filters])
+    void fetchData(page, sortBy, sortDir, filters, false, false)
+    return () => clearPoll()
+  }, [fetchData, page, sortBy, sortDir, filters, clearPoll])
 
   function handleSort(key: SortKey) {
     if (sortBy === key) {
@@ -317,7 +351,7 @@ export default function StockScreenerPage({ onBack }: { onBack: () => void }) {
                   : 'No results'}
             </span>
             <span className="screener-updated">
-              <Info size={12} /> last updated at {asOfLabel}
+              <Info size={12} /> last updated at {asOfLabel}{refreshingLive ? ' · Updating live…' : ''}
             </span>
             <button className="screener-export-btn">
               <Download size={13} /> Export
@@ -325,9 +359,10 @@ export default function StockScreenerPage({ onBack }: { onBack: () => void }) {
             <button
               className="screener-icon-btn"
               title="Refresh"
-              onClick={() => void fetchData(page, sortBy, sortDir, filters)}
+              onClick={() => void fetchData(page, sortBy, sortDir, filters, true, false)}
+              disabled={loading || refreshingLive}
             >
-              <RefreshCw size={13} className={loading ? 'spin' : ''} />
+              <RefreshCw size={13} className={loading || refreshingLive ? 'spin' : ''} />
             </button>
           </div>
         </div>

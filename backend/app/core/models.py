@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
 from sqlalchemy import (
-    String, Integer, BigInteger, Numeric, DateTime, ForeignKey, Text, UniqueConstraint, Index
+    Boolean, String, Integer, BigInteger, Numeric, DateTime, ForeignKey, Text, UniqueConstraint, Index
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.db import Base
@@ -257,3 +257,24 @@ class MarketCandle(Base):
     low: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
     close: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
     volume: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+
+class ScreenerStockCache(Base):
+    __tablename__ = "screener_stock_cache"
+
+    symbol: Mapped[str] = mapped_column(String(20), primary_key=True)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    sub_sector: Mapped[str] = mapped_column(String(160), default="—", nullable=False)
+    sector: Mapped[str] = mapped_column(String(100), default="—", nullable=False)
+    payload_json: Mapped[str] = mapped_column(Text, nullable=False)
+    is_live: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class LiveQuoteCache(Base):
+    __tablename__ = "live_quote_cache"
+
+    symbol: Mapped[str] = mapped_column(String(20), primary_key=True)
+    payload_json: Mapped[str] = mapped_column(Text, nullable=False)
+    is_live: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)

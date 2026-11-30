@@ -15,6 +15,12 @@ from app.core.models import User
 from app.auth.deps import get_current_user
 from app.auth.router import router as auth_router
 from app.market.router import router as market_router
+from app.market.cache import (
+    get_cached_live_quotes,
+    get_cached_screener_stocks,
+    trigger_live_quotes_refresh,
+    trigger_screener_refresh,
+)
 from app.market.service import get_indices, get_user_watchlist
 from app.portfolio.router import router as portfolio_router
 from app.portfolio.service import get_user_portfolio
@@ -50,6 +56,12 @@ async def _background_worker():
             try:
                 evaluate_rules_and_expiry(db)
                 evaluate_algorithms(db)
+                _, _, quotes_stale = get_cached_live_quotes(db)
+                _, _, screener_stale = get_cached_screener_stocks(db)
+                if quotes_stale:
+                    trigger_live_quotes_refresh()
+                if screener_stale:
+                    trigger_screener_refresh()
             finally:
                 db.close()
         except asyncio.CancelledError:
@@ -67,6 +79,9 @@ async def lifespan(app: FastAPI):
         seed_database(db)
     finally:
         db.close()
+
+    trigger_live_quotes_refresh()
+    trigger_screener_refresh()
 
     task = asyncio.create_task(_background_worker())
     yield

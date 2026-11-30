@@ -73,6 +73,7 @@ function ChangeCell({ row }: { row: StockRow }) {
 export default function IntradayStocksPage() {
   const [rows, setRows] = useState<StockRow[]>([])
   const [loading, setLoading] = useState(true)
+  const [refreshingLive, setRefreshingLive] = useState(false)
   const [error, setError] = useState('')
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [sector, setSector] = useState('all')
@@ -83,32 +84,61 @@ export default function IntradayStocksPage() {
   const [sortKey, setSortKey] = useState<SortKey>('return_1d')
   const [sortDescending, setSortDescending] = useState(true)
   const request = useRef<AbortController | null>(null)
+  const pollTimer = useRef<number | null>(null)
+  const pollCount = useRef(0)
 
-  const refresh = useCallback(async () => {
-    request.current?.abort()
-    const controller = new AbortController()
-    request.current = controller
-    setLoading(true)
-    setError('')
-    try {
-      const response = await fetch(`${API}/api/screener/stocks?per_page=100`, { signal: controller.signal })
-      if (!response.ok) throw new Error('Market data request failed')
-      const payload = await response.json() as { results?: StockRow[] }
-      setRows(payload.results ?? [])
-    } catch (reason) {
-      if (reason instanceof Error && reason.name !== 'AbortError') {
-        setRows([])
-        setError('Could not load intraday market data. Check your connection and refresh.')
-      }
-    } finally {
-      if (!controller.signal.aborted) setLoading(false)
+  const clearPoll = useCallback(() => {
+    if (pollTimer.current !== null) {
+      window.clearTimeout(pollTimer.current)
+      pollTimer.current = null
     }
   }, [])
 
+  const refresh = useCallback(async (forceRefresh = false, isPoll = false) => {
+    if (!isPoll) {
+      request.current?.abort()
+      request.current = new AbortController()
+      setLoading(true)
+      setError('')
+      pollCount.current = 0
+      clearPoll()
+    }
+    const controller = request.current
+    try {
+      const url = forceRefresh
+        ? `${API}/api/screener/stocks?per_page=100&refresh=true`
+        : `${API}/api/screener/stocks?per_page=100`
+      const response = await fetch(url, { signal: controller?.signal })
+      if (!response.ok) throw new Error('Market data request failed')
+      const payload = await response.json() as { results?: StockRow[]; refreshing?: boolean }
+      setRows(payload.results ?? [])
+
+      const isRefreshing = Boolean(payload.refreshing)
+      setRefreshingLive(isRefreshing)
+      if (isRefreshing && pollCount.current < 20) {
+        pollCount.current += 1
+        pollTimer.current = window.setTimeout(() => {
+          void refresh(false, true)
+        }, 3000)
+      }
+    } catch (reason) {
+      if (reason instanceof Error && reason.name !== 'AbortError' && !isPoll) {
+        setRows([])
+        setError('Could not load intraday market data. Check your connection and refresh.')
+      }
+      setRefreshingLive(false)
+    } finally {
+      if (!isPoll && !controller?.signal.aborted) setLoading(false)
+    }
+  }, [clearPoll])
+
   useEffect(() => {
-    void refresh()
-    return () => request.current?.abort()
-  }, [refresh])
+    void refresh(false, false)
+    return () => {
+      request.current?.abort()
+      clearPoll()
+    }
+  }, [refresh, clearPoll])
 
   const sectors = useMemo(() => [...new Set(rows.map(row => row.sector).filter(Boolean))].sort(), [rows])
   const filteredRows = useMemo(() => rows
@@ -173,8 +203,8 @@ export default function IntradayStocksPage() {
       <header className="intraday-header">
         <div className="intraday-title-wrap">
           <h1>Intraday Stocks Screener</h1>
-          <button className="intraday-refresh" aria-label="Refresh intraday stocks" onClick={() => void refresh()} disabled={loading}>
-            <RefreshCw size={17} className={loading ? 'intraday-spin' : ''} />
+          <button className="intraday-refresh" aria-label="Refresh intraday stocks" onClick={() => void refresh(true, false)} disabled={loading || refreshingLive} title={refreshingLive ? 'Updating live data…' : 'Refresh'}>
+            <RefreshCw size={17} className={loading || refreshingLive ? 'intraday-spin' : ''} />
           </button>
         </div>
         <div className="intraday-toolbar">

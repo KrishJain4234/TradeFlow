@@ -61,12 +61,13 @@ function PortfolioSummaryCard({ reply }: { reply: Reply }) {
   )
 }
 
-export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = true, onNavigate, onPortfolioUpdate }: {
+export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = true, onNavigate, onPortfolioUpdate, demoPassword }: {
   onClose: () => void
   initialPrompt?: string
   isOpen?: boolean
   onNavigate?: (routeTarget: string) => void
   onPortfolioUpdate?: () => void
+  demoPassword: string
 }) {
   const [, setVoiceProfile] = useState(() => loadVoiceProfile())
   const [language, setLanguage] = useState(() => getSavedReplyLanguage())
@@ -498,7 +499,7 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
     </div>
     <form className="tfai-composer" onSubmit={(event:FormEvent)=>{event.preventDefault();void send()}}><button type="button" className={listening?'tfai-recording':''} aria-label={listening?'Stop listening':'Start voice input'} onClick={()=>listening?stopVoice():startVoice()}>{listening?<span className="tfai-mic-bars" role="status" aria-label="Listening">{Array.from({length:7},(_,i)=><i key={i}/>)}</span>:<Mic size={17}/>}</button><input value={value} onChange={event=>{setValue(event.target.value);fromVoice.current=false}} placeholder="Ask about portfolio, markets, or navigate…" aria-label="Ask TradeFlow"/><button type="submit" disabled={!value.trim()||busy} aria-label="Send question"><Send size={15}/></button></form>
     <footer className="tfai-safety">Hands-free orders require password unlock and a spoken confirmation. AI responses are for education only.</footer>
-    {unlockOpen && <div className="tfai-unlock-backdrop"><form className="tfai-unlock-dialog" onSubmit={unlockHandsFree}><button type="button" className="icon-button" onClick={() => setUnlockOpen(false)} aria-label="Close password prompt"><X size={17}/></button><span className="section-kicker">AUTHORIZED SESSION</span><h4>Unlock hands-free mode</h4><p>Enter your account password before voice commands can place an order.</p><label>Password<input type="password" autoFocus value={unlockPassword} onChange={event => setUnlockPassword(event.target.value)} required /></label><button type="submit" className="tfai-unlock-button" disabled={unlockBusy}>{unlockBusy ? 'Verifying…' : 'Unlock hands-free'}</button></form></div>}
+    {unlockOpen && <div className="tfai-unlock-backdrop"><form className="tfai-unlock-dialog" onSubmit={unlockHandsFree}><button type="button" className="icon-button" onClick={() => setUnlockOpen(false)} aria-label="Close password prompt"><X size={17}/></button><span className="section-kicker">AUTHORIZED SESSION</span><h4>Unlock hands-free mode</h4><p>Demo account password: <strong>{demoPassword}</strong>. For other accounts, enter your account password. This check is required because hands-free mode is available only in an authenticated session.</p><label>Password<input type="password" autoFocus value={unlockPassword} onChange={event => setUnlockPassword(event.target.value)} required /></label><button type="submit" className="tfai-unlock-button" disabled={unlockBusy}>{unlockBusy ? 'Verifying…' : 'Unlock hands-free'}</button></form></div>}
     {apiPopup && (
       <div className="tfai-unlock-backdrop" role="dialog" aria-modal="true" aria-labelledby="tfai-api-popup-title">
         <div className="tfai-unlock-dialog">

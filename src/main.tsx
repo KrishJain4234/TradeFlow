@@ -133,8 +133,14 @@ function AccountMenu({ isDemoLoggedIn, onVoiceProfile, onLogout, onLogin }: {
 
   return (
     <div className="acct-menu-wrap" ref={ref}>
-      <button className="account-button" onClick={() => setOpen(v => !v)}>
-        <span className="account-avatar">D</span>
+      <button
+        className="account-button account-button-demo"
+        aria-label="Open demo account menu"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(v => !v)}
+      >
+        <span className="account-avatar" aria-hidden="true">D</span>
         <span className="account-label">Demo account</span>
         <ChevronDown size={15} className={open ? 'acct-chevron-open' : ''} />
       </button>
@@ -237,6 +243,157 @@ function MoreMenu({ onLearn, onPortfolio, onMarkets, onScreener, onAlgorithms, o
   return <div className="more-menu"><div className="menu-heading">Explore TradeFlow <button type="button" className="menu-close-btn" onClick={onClose} aria-label="Close menu"><X size={17} /></button></div>{menuGroups.map(group => <div className="menu-group" key={group.title}><div className="menu-group-title">{group.title}</div><div className="menu-grid">{group.items.map(item => { const Icon = item.icon; return <button className="menu-tile" key={item.label} onClick={item.label === 'Learn' ? onLearn : item.label === 'Stocks' ? () => { onClose(); onMarkets() } : item.label === 'Screener' ? () => { onClose(); onScreener() } : item.label === 'Algorithms' ? () => { onClose(); onAlgorithms() } : item.label === 'Broker workspace' ? () => { onClose(); onBroker() } : item.label === 'Portfolio' ? () => { onClose(); onPortfolio() } : item.label === 'Mutual funds' ? () => { onClose(); onMutualFunds() } : undefined}><span className={`menu-icon ${item.tone}`}><Icon size={20} /></span><span>{item.label}</span></button> })}</div></div>)}</div>
 }
 
+const VOICE_COMMANDS = [
+  '"Buy 2 shares of HDFC"',
+  '"Show Nifty 50 today"',
+  '"SIP ₹5000 in index fund"',
+  '"Portfolio kitna hai?"',
+  '"Reliance ka price kya hai?"',
+  '"Set alert for Infosys"',
+]
+
+const MINI_HOLDINGS = [
+  { symbol: 'HDFC', pct: '+8.4%', positive: true, bar: 84 },
+  { symbol: 'RELIANCE', pct: '+4.3%', positive: true, bar: 55 },
+  { symbol: 'INFY', pct: '-1.3%', positive: false, bar: 28 },
+]
+
+const MARKET_QUOTES = [
+  { name: 'NIFTY 50', value: '25,607', delta: '+1.07%', positive: true },
+  { name: 'SENSEX', value: '83,482', delta: '+0.62%', positive: true },
+  { name: 'GOLD', value: '₹72,890', delta: '+1.48%', positive: true },
+]
+
+const SPARKLINE_PATH = 'M0 60 C10 55,18 48,28 44 S42 36,52 32 S68 42,78 35 S94 20,110 15 S128 8,140 4'
+
+function HeroPortfolioCard() {
+  const [hovered, setHovered] = useState(false)
+  const [counter, setCounter] = useState(148560)
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      setCounter(prev => prev + Math.round((Math.random() - 0.4) * 60))
+    }, 2200)
+    return () => clearInterval(id)
+  }, [])
+
+  const formatted = counter.toLocaleString('en-IN')
+
+  return (
+    <div
+      className={`float-card float-card-main fc-portfolio${hovered ? ' fc-hovered' : ''}`}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
+      <div className="float-card-label">
+        <span className="mini-icon"><TrendingUp size={14} /></span>
+        Portfolio value
+        <span className="fc-live-dot" />
+      </div>
+      <strong className="fc-price">₹{formatted}</strong>
+      <div className="gain-text">+11.08% <ArrowUpRight size={14} /></div>
+
+      <div className="fc-chart-wrap">
+        <svg viewBox="0 0 140 68" fill="none" preserveAspectRatio="none" className="fc-sparkline-svg">
+          <defs>
+            <linearGradient id="sparkGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#5da8ff" stopOpacity="0.28" />
+              <stop offset="100%" stopColor="#5da8ff" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <path d={`${SPARKLINE_PATH} L140 68 L0 68 Z`} fill="url(#sparkGrad)" />
+          <path d={SPARKLINE_PATH} stroke="#5da8ff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="140" cy="4" r="3.5" fill="#5da8ff">
+            <animate attributeName="r" values="3.5;5;3.5" dur="1.8s" repeatCount="indefinite" />
+            <animate attributeName="opacity" values="1;0.5;1" dur="1.8s" repeatCount="indefinite" />
+          </circle>
+        </svg>
+      </div>
+
+      <div className={`fc-holdings${hovered ? ' fc-holdings-visible' : ''}`}>
+        {MINI_HOLDINGS.map(h => (
+          <div className="fc-holding-row" key={h.symbol}>
+            <span className="fc-holding-sym">{h.symbol}</span>
+            <div className="fc-holding-bar-track">
+              <div className="fc-holding-bar" style={{ width: `${h.bar}%`, background: h.positive ? '#18c875' : '#f23555' }} />
+            </div>
+            <span className={`fc-holding-pct ${h.positive ? 'up' : 'down'}`}>{h.pct}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function HeroMarketPulseCard() {
+  const [activeIdx, setActiveIdx] = useState(0)
+
+  useEffect(() => {
+    const id = setInterval(() => setActiveIdx(i => (i + 1) % MARKET_QUOTES.length), 2800)
+    return () => clearInterval(id)
+  }, [])
+
+  const q = MARKET_QUOTES[activeIdx]
+
+  return (
+    <div className="float-card float-card-small fc-market-pulse">
+      <div className="fc-pulse-header">
+        <span className="mini-icon fc-pulse-icon"><BarChart2 size={13} /></span>
+        <span className="fc-pulse-label">Market pulse</span>
+        <span className={`fc-pulse-badge ${q.positive ? 'up' : 'down'}`}>LIVE</span>
+      </div>
+      <div className="fc-pulse-quote" key={activeIdx}>
+        <span className="fc-pulse-name">{q.name}</span>
+        <span className="fc-pulse-value">{q.value}</span>
+        <em className={`fc-pulse-delta ${q.positive ? 'up' : 'down'}`}>{q.delta}</em>
+      </div>
+      <div className="fc-candles">
+        {[42,55,38,61,72,50,68,80,60,88].map((h, i) => (
+          <div key={i} className="fc-candle" style={{ height: `${h}%`, background: i % 3 === 1 ? '#f23555' : '#18c875' }} />
+        ))}
+      </div>
+      <div className="fc-pulse-dots">
+        {MARKET_QUOTES.map((_, i) => (
+          <span key={i} className={`fc-dot${i === activeIdx ? ' fc-dot-active' : ''}`} onClick={() => setActiveIdx(i)} />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function HeroVoiceCommandCard({ onClick }: { onClick: () => void }) {
+  const [cmdIdx, setCmdIdx] = useState(0)
+  const [animating, setAnimating] = useState(false)
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      setAnimating(true)
+      setTimeout(() => {
+        setCmdIdx(i => (i + 1) % VOICE_COMMANDS.length)
+        setAnimating(false)
+      }, 300)
+    }, 2600)
+    return () => clearInterval(id)
+  }, [])
+
+  return (
+    <div className="float-card float-card-voice fc-voice-card" onClick={onClick} role="button" tabIndex={0}>
+      <span className="fc-mic-wrap">
+        <span className="fc-mic-ring" />
+        <span className="voice-orb"><Mic size={15} /></span>
+      </span>
+      <div className="fc-voice-content">
+        <span className={`fc-voice-cmd${animating ? ' fc-cmd-out' : ' fc-cmd-in'}`}>{VOICE_COMMANDS[cmdIdx]}</span>
+        <div className="fc-wave-row">
+          {Array.from({ length: 12 }).map((_, i) => (
+            <span key={i} className="fc-wave-bar" style={{ animationDelay: `${i * 0.07}s` }} />
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function Hero({ onVoice, onMarkets }: { onVoice: () => void; onMarkets: () => void }) {
   return <section className="hero-shell">
     <div className="hero-copy">
@@ -247,11 +404,17 @@ function Hero({ onVoice, onMarkets }: { onVoice: () => void; onMarkets: () => vo
         <button className="primary-button" onClick={onVoice}><Mic size={18} />Ask your first question</button>
         <button className="secondary-button" onClick={onMarkets}>Explore markets <ArrowUpRight size={17} /></button>
       </div>
+      <div className="hero-trust"><ShieldCheck size={14} /><span>Secure by design</span><span className="hero-trust-sep" /><Sparkles size={14} /><span>Built for long-term wealth</span></div>
     </div>
-    <div className="hero-visual"><div className="orb orb-one" /><div className="orb orb-two" /><div className="hero-grid" /><div className="float-card float-card-main"><div className="float-card-label"><span className="mini-icon"><TrendingUp size={14} /></span>Portfolio value</div><strong>₹1,48,560</strong><div className="gain-text">+11.08% <ArrowUpRight size={14} /></div><div className="sparkline"><i /><i /><i /><i /><i /><i /><i /></div></div><div className="float-card float-card-small"><span className="mini-icon orange"><Gem size={14} /></span><div><small>Digital gold</small><strong>₹72,890</strong></div><em className="up">+1.48%</em></div><div className="float-card float-card-voice"><span className="voice-orb"><Mic size={16} /></span><span>“Buy 2 shares of HDFC”</span></div><div className="hero-glow" /></div>
+    <div className="hero-visual">
+      <div className="orb orb-one" /><div className="orb orb-two" /><div className="hero-grid" />
+      <HeroPortfolioCard />
+      <HeroMarketPulseCard />
+      <HeroVoiceCommandCard onClick={onVoice} />
+      <div className="hero-glow" />
+    </div>
   </section>
 }
-
 function MarketOverview() {
   return <section className="section-pad overview-section"><div className="section-heading"><div><span className="section-kicker">LIVE MARKET PULSE</span><h2>Everything moving, in one view.</h2></div><button className="text-button">Open market board <ArrowUpRight size={16} /></button></div><div className="market-grid">{markets.map(market => <MarketCard key={market.name} market={market} />)}<div className="mood-card"><div className="mood-gauge"><span /></div><div><span className="market-card-top">Market mood</span><strong>Balanced</strong><small>Momentum is building</small></div></div></div></section>
 }
@@ -493,8 +656,8 @@ function VoiceProfilePage({ onBack }: { onBack: () => void }) {
   )
 }
 
-function VoicePanel({ onClose, initialPrompt, isOpen, onNavigate, onPortfolioUpdate }: { onClose: () => void; initialPrompt?: string; isOpen: boolean; onNavigate?: (routeTarget: string) => void; onPortfolioUpdate?: () => void }) {
-  return <VoiceAssistant onClose={onClose} initialPrompt={initialPrompt} isOpen={isOpen} onNavigate={onNavigate} onPortfolioUpdate={onPortfolioUpdate} />
+function VoicePanel({ onClose, initialPrompt, isOpen, onNavigate, onPortfolioUpdate, demoPassword }: { onClose: () => void; initialPrompt?: string; isOpen: boolean; onNavigate?: (routeTarget: string) => void; onPortfolioUpdate?: () => void; demoPassword: string }) {
+  return <VoiceAssistant onClose={onClose} initialPrompt={initialPrompt} isOpen={isOpen} onNavigate={onNavigate} onPortfolioUpdate={onPortfolioUpdate} demoPassword={demoPassword} />
 }
 
 function App() {
@@ -621,7 +784,7 @@ function App() {
         </button>
       )}
     </div>
-    <VoicePanel isOpen={voiceOpen} onClose={() => setVoiceOpen(false)} initialPrompt={voicePrompt} onNavigate={handleAiNavigate} onPortfolioUpdate={handlePortfolioVoiceUpdate} />
+    <VoicePanel isOpen={voiceOpen} onClose={() => setVoiceOpen(false)} initialPrompt={voicePrompt} onNavigate={handleAiNavigate} onPortfolioUpdate={handlePortfolioVoiceUpdate} demoPassword={DEMO_CREDENTIALS.password} />
     {loginOpen && <DemoLoginDialog onClose={() => setLoginOpen(false)} onSuccess={handleDemoLogin} />}
   </div>
 }
