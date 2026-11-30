@@ -168,6 +168,18 @@ class ProviderAdapterTests(unittest.TestCase):
         self.assertEqual(result, expected)
         nivesh_mock.assert_called_once_with(wav, "en", {})
 
+    def test_transcribe_audio_falls_back_to_sarvam_when_nivesh_fails(self):
+        wav = "UklGR" + base64.b64encode(b"audio-bytes").decode()
+        sarvam_resp = MagicMock()
+        sarvam_resp.json.return_value = {"transcript": "Buy 5 TCS", "language_code": "en-IN"}
+        with patch("app.providers.nivesh_transcribe", side_effect=RuntimeError("modal cold start timeout")), \
+             patch.dict(os.environ, {"SARVAM_API_KEY": "server-only"}), \
+             patch("app.providers.httpx.post", return_value=sarvam_resp) as post_mock:
+            result = providers.transcribe_audio(wav, "en", {})
+        self.assertEqual(result["provider"], "sarvam")
+        self.assertEqual(result["text"], "Buy 5 TCS")
+        self.assertEqual(post_mock.call_args.args[0], "https://api.sarvam.ai/speech-to-text")
+
 
 if __name__ == "__main__":
     unittest.main()

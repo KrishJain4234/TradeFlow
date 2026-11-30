@@ -83,6 +83,7 @@ def provider_status() -> dict[str, Any]:
     return {
         "nivesh": bool(get_nivesh_transcribe_url()),
         "sarvam": sarvam_ready,
+        "sarvam_stt": sarvam_ready,
         "pollinations": bool(get_pollinations_key()),
         "anthropic": bool(get_anthropic_key()),
         "market_data": importlib.util.find_spec("yfinance") is not None,
@@ -138,9 +139,48 @@ def nivesh_transcribe(audio: str, language: str, dictionary: dict[str, str] | No
     }
 
 
+def sarvam_transcribe(audio: str, language: str) -> dict[str, Any]:
+    """Fallback speech-to-text using Sarvam AI."""
+    key = os.getenv("SARVAM_API_KEY")
+    if not key:
+        raise RuntimeError("Sarvam STT is not configured")
+    if len(audio) > 34_000_000:
+        raise ValueError("Audio exceeds the 25 MB provider limit")
+    if not audio.startswith("UklGR"):
+        raise ValueError("Sarvam transcription requires base64 encoded WAV audio")
+
+    raw_bytes = base64.b64decode(audio)
+    lang_code = LANGUAGE_CODES.get(language, "unknown")
+    response = httpx.post(
+        "https://api.sarvam.ai/speech-to-text",
+        headers={"api-subscription-key": key},
+        files={"file": ("audio.wav", raw_bytes, "audio/wav")},
+        data={"model": os.getenv("SARVAM_STT_MODEL", "saarika:v2.5"), "language_code": lang_code},
+        timeout=45,
+    )
+    response.raise_for_status()
+    payload = response.json()
+    text = (payload.get("transcript") or "").strip()
+    if not text:
+        raise RuntimeError("Sarvam returned an empty transcript")
+    detected = (payload.get("language_code") or "").split("-")[0] or language
+    return {
+        "text": text,
+        "language": detected,
+        "provider": "sarvam",
+    }
+
+
 def transcribe_audio(audio: str, language: str, dictionary: dict[str, str] | None = None) -> dict[str, Any]:
-    """Transcribe speech exclusively through the configured Nivesh Modal service."""
-    return nivesh_transcribe(audio, language, dictionary)
+    """Transcribe speech using Nivesh on Modal first, falling back to Sarvam AI STT."""
+    try:
+        return nivesh_transcribe(audio, language, dictionary)
+    except ValueError:
+        raise
+    except Exception:
+        if os.getenv("SARVAM_API_KEY"):
+            return sarvam_transcribe(audio, language)
+        raise
 
 
 def translate_text(text: str, target: str, source: str = "auto") -> dict[str, str] | None:
