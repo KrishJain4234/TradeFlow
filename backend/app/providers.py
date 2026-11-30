@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import importlib.util
+import logging
 import os
 import platform
 import tempfile
@@ -15,6 +16,8 @@ import httpx
 from dotenv import load_dotenv
 
 from app.core.config import settings
+
+logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT / ".env")
@@ -90,7 +93,12 @@ def provider_status() -> dict[str, Any]:
 
 
 def get_nivesh_transcribe_url() -> str:
-    return (os.getenv("NIVESH_TRANSCRIBE_URL") or settings.NIVESH_TRANSCRIBE_URL or "").strip()
+    return (
+        os.getenv("NIVESH_TRANSCRIBE_URL")
+        or os.getenv("MODAL_TRANSCRIBE_URL")
+        or settings.NIVESH_TRANSCRIBE_URL
+        or ""
+    ).strip().rstrip("/")
 
 
 def nivesh_transcribe(audio: str, language: str, dictionary: dict[str, str] | None = None) -> dict[str, Any]:
@@ -278,8 +286,9 @@ def market_quotes(symbols: list[str] | None = None) -> dict[str, Any]:
                 quotes.append(quote)
             else:
                 errors.append({"symbol": symbol, "message": quote.get("message", "Unavailable")})
-        except Exception as exc:
-            errors.append({"symbol": symbol, "message": str(exc)})
+        except Exception:
+            logger.exception("Market data lookup failed for %s", symbol)
+            errors.append({"symbol": symbol, "message": "Market data is currently unavailable."})
     return {
         "provider": "yfinance",
         "upstox_ready": True,

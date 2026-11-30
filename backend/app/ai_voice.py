@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from . import providers
 from .agent import is_in_scope_query, resolve_mutual_fund_route, run_agent
@@ -82,7 +82,7 @@ _LEARNED_PATTERNS_PATH = Path(__file__).with_name("assistant_intent_patterns.jso
 
 
 def _learned_research_match(query: str) -> bool:
-    """Match previously answered research phrasing using escaped, bounded regexes."""
+    """Match previously answered research phrasing without evaluating stored regexes."""
     try:
         patterns = json.loads(_LEARNED_PATTERNS_PATH.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
@@ -91,35 +91,47 @@ def _learned_research_match(query: str) -> bool:
         return False
     normalized = " ".join(query.casefold().split())
     for item in patterns[-200:]:
-        if not isinstance(item, dict) or item.get("intent") != "market_research":
-            continue
-        try:
-            if re.fullmatch(item["regex"], normalized, flags=re.IGNORECASE):
-                return True
-        except (KeyError, TypeError, re.error):
-            continue
+        if (
+            isinstance(item, dict)
+            and item.get("intent") == "market_research"
+            and item.get("query") == normalized
+        ):
+            return True
     return False
 
 
 def _remember_research_query(query: str) -> None:
-    """Persist a safely escaped exact-phrase regex after tool-backed research."""
+    """Persist a normalized exact phrase after tool-backed research."""
     normalized = " ".join(query.casefold().split())
     if not normalized or len(normalized) > 200 or re.search(r"\d", normalized):
         return
-    regex = re.escape(normalized).replace(r"\ ", r"\s+")
     try:
         patterns = json.loads(_LEARNED_PATTERNS_PATH.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         patterns = []
     if not isinstance(patterns, list):
         patterns = []
-    if any(item.get("regex") == regex for item in patterns if isinstance(item, dict)):
+    patterns = [
+        item for item in patterns
+        if isinstance(item, dict)
+        and item.get("intent") == "market_research"
+        and isinstance(item.get("query"), str)
+    ]
+    if any(item["query"] == normalized for item in patterns):
         return
-    patterns.append({"intent": "market_research", "regex": regex})
+    patterns.append({"intent": "market_research", "query": normalized})
     try:
         _LEARNED_PATTERNS_PATH.write_text(json.dumps(patterns[-200:], ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     except OSError:
         pass
+
+
+def _validate_voice_dictionary(value: dict[str, str]) -> dict[str, str]:
+    if len(value) > 100:
+        raise ValueError("dictionary may contain at most 100 entries")
+    if any(not key.strip() or len(key) > 100 or not symbol.strip() or len(symbol) > 20 for key, symbol in value.items()):
+        raise ValueError("dictionary keys and symbols must be non-empty and within length limits")
+    return value
 
 PREDEFINED = {
     "company overview": "Demo knowledge: Infosys is an Indian IT services and consulting company. This short profile is static demo content, not current investment research.",
@@ -132,8 +144,13 @@ PREDEFINED = {
 class AssistantRequest(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
     language: str = "en"
-    dictionary: dict[str, str] = Field(default_factory=dict)
+    dictionary: dict[str, str] = Field(default_factory=dict, max_length=100)
     input_method: Literal["typed", "speech"] = "typed"
+
+    @field_validator("dictionary")
+    @classmethod
+    def validate_dictionary(cls, value: dict[str, str]) -> dict[str, str]:
+        return _validate_voice_dictionary(value)
 
 class ExplainRequest(BaseModel):
     term: str = Field(min_length=1, max_length=100)
@@ -143,7 +160,12 @@ class ExplainRequest(BaseModel):
 class TranscriptionRequest(BaseModel):
     audio: str = Field(min_length=16, max_length=34_000_000)
     language: str = "auto"
-    dictionary: dict[str, str] = Field(default_factory=dict)
+    dictionary: dict[str, str] = Field(default_factory=dict, max_length=100)
+
+    @field_validator("dictionary")
+    @classmethod
+    def validate_dictionary(cls, value: dict[str, str]) -> dict[str, str]:
+        return _validate_voice_dictionary(value)
 
 class SpeechRequest(BaseModel):
     text: str = Field(min_length=1, max_length=2500)
@@ -184,7 +206,24 @@ def normalize_numbers(text: str) -> str:
 
 def resolve_symbol(text: str, dictionary: dict[str, str]) -> str | None:
     candidates = {**ALIASES, **{k.casefold(): v.upper() for k, v in dictionary.items()}}
-    matches = [(len(alias), symbol) for alias, symbol in candidates.items() if re.search(rf"(?<!\w){re.escape(alias)}(?!\w)", text, re.IGNORECASE)]
+    folded_text = text.casefold()
+
+    def matches_alias(alias: str) -> bool:
+        if not alias:
+            return False
+        start = 0
+        while True:
+            index = folded_text.find(alias, start)
+            if index < 0:
+                return False
+            end = index + len(alias)
+            before_is_word = index > 0 and (folded_text[index - 1].isalnum() or folded_text[index - 1] == "_")
+            after_is_word = end < len(folded_text) and (folded_text[end].isalnum() or folded_text[end] == "_")
+            if not before_is_word and not after_is_word:
+                return True
+            start = index + 1
+
+    matches = [(len(alias), symbol) for alias, symbol in candidates.items() if matches_alias(alias)]
     if not matches:
         return None
     longest = max(length for length, _ in matches)
