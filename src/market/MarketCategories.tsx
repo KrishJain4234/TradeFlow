@@ -1,5 +1,9 @@
 import {
   ArrowUpRight,
+  CircleDollarSign,
+  LineChart,
+  ShieldCheck,
+  Sparkles,
 } from 'lucide-react'
 
 type MarketCategoriesProps = {
@@ -12,13 +16,20 @@ export default function MarketCategories({ onStocks, onLearn, onIpo }: MarketCat
   return (
     <section className="market-categories-section" aria-labelledby="market-categories-title">
       <div className="market-categories-heading">
-        <h2 id="market-categories-title">India’s stock market at your fingertips</h2>
+        <span className="section-kicker">EXPLORE THE MARKET</span>
+        <h2 id="market-categories-title">India's stock market at your words</h2>
+        <p>Explore stocks, discover investing guides, and see what TradeFlow is building next.</p>
       </div>
       <div className="market-category-grid">
         <div className="market-category-column">
           <button type="button" className="market-category-card market-category-stocks" onClick={onStocks}>
+            <div className="market-category-top">
+              <span className="market-category-icon"><LineChart size={20} /></span>
+              <ArrowUpRight size={19} />
+            </div>
             <div className="market-category-copy">
               <h3>Stocks</h3>
+              <p>Explore Indian stocks and market quotes.</p>
             </div>
             <div className="market-category-chart" aria-hidden="true">
               <svg viewBox="0 0 420 110" preserveAspectRatio="none">

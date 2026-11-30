@@ -90,6 +90,7 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
   const [pendingHandsFreeOrder, setPendingHandsFreeOrder] = useState<PendingHandsFreeOrder | null>(null)
   const [busy, setBusy] = useState(false)
   const [placingOrder, setPlacingOrder] = useState(false)
+  const [apiPopup, setApiPopup] = useState<{ title: string; lines: string[] } | null>(null)
   const rec = useRef<Recognition | null>(null)
   const capture = useRef<VoiceCapture | null>(null)
   const silence = useRef<number | undefined>(undefined)
@@ -182,6 +183,16 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
       if (!result.ok) throw new Error('Assistant API error')
       const reply = await result.json() as Reply
       setMessages(current => [...current, {role:'assistant', text:reply.message, reply}])
+      if (reply.intent === 'API_NOT_SET') {
+        setApiPopup({
+          title: 'AI Assistant API Key Not Configured',
+          lines: [
+            'No LLM API key (POLLINATIONS_API_KEY or ANTHROPIC_API_KEY) is configured in this environment.',
+            'This AI endpoint understands English and Indian-language queries, researches NSE stocks, and prepares review-only order previews.',
+            'Add your key to .env to enable live AI replies—all dashboard, portfolio, and order workflows continue working normally.',
+          ],
+        })
+      }
       if (handsFreeRef.current && reply.requires_approval && reply.action_payload) {
         const pendingOrder = { payload: reply.action_payload, messageIndex: messages.length + 1 }
         setPendingHandsFreeOrder(pendingOrder)
@@ -389,6 +400,16 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Server speech transcription failed'
+      if (message.toLowerCase().includes('api key not configured') || message.toLowerCase().includes('api not set')) {
+        setApiPopup({
+          title: 'Voice Transcription API Not Configured',
+          lines: [
+            'Neither NIVESH_TRANSCRIBE_URL (Modal Whisper) nor SARVAM_API_KEY (backup STT) is configured.',
+            'This endpoint transcribes spoken audio in English, Hindi, Kannada, Marathi, Gujarati, and Tamil into text for the assistant.',
+            'Falling back to browser speech recognition or typed input.',
+          ],
+        })
+      }
       setNotice(`${message}. Falling back to browser speech recognition or typed input.`)
       forceBrowserVoice.current=true
       if(handsFreeRef.current) setHandsFree(false)
@@ -478,5 +499,16 @@ export default function VoiceAssistant({ onClose, initialPrompt = '', isOpen = t
     <form className="tfai-composer" onSubmit={(event:FormEvent)=>{event.preventDefault();void send()}}><button type="button" className={listening?'tfai-recording':''} aria-label={listening?'Stop listening':'Start voice input'} onClick={()=>listening?stopVoice():startVoice()}>{listening?<span className="tfai-mic-bars" role="status" aria-label="Listening">{Array.from({length:7},(_,i)=><i key={i}/>)}</span>:<Mic size={17}/>}</button><input value={value} onChange={event=>{setValue(event.target.value);fromVoice.current=false}} placeholder="Ask about portfolio, markets, or navigate…" aria-label="Ask TradeFlow"/><button type="submit" disabled={!value.trim()||busy} aria-label="Send question"><Send size={15}/></button></form>
     <footer className="tfai-safety">Hands-free orders require password unlock and a spoken confirmation. AI responses are for education only.</footer>
     {unlockOpen && <div className="tfai-unlock-backdrop"><form className="tfai-unlock-dialog" onSubmit={unlockHandsFree}><button type="button" className="icon-button" onClick={() => setUnlockOpen(false)} aria-label="Close password prompt"><X size={17}/></button><span className="section-kicker">AUTHORIZED SESSION</span><h4>Unlock hands-free mode</h4><p>Enter your account password before voice commands can place an order.</p><label>Password<input type="password" autoFocus value={unlockPassword} onChange={event => setUnlockPassword(event.target.value)} required /></label><button type="submit" className="tfai-unlock-button" disabled={unlockBusy}>{unlockBusy ? 'Verifying…' : 'Unlock hands-free'}</button></form></div>}
+    {apiPopup && (
+      <div className="tfai-unlock-backdrop" role="dialog" aria-modal="true" aria-labelledby="tfai-api-popup-title">
+        <div className="tfai-unlock-dialog">
+          <button type="button" className="icon-button" onClick={() => setApiPopup(null)} aria-label="Close notice"><X size={17}/></button>
+          <span className="section-kicker">API KEY NOT CONFIGURED</span>
+          <h4 id="tfai-api-popup-title">{apiPopup.title}</h4>
+          {apiPopup.lines.map((line, idx) => <p key={idx} style={{ marginBottom: 8 }}>{line}</p>)}
+          <button type="button" className="tfai-unlock-button" onClick={() => setApiPopup(null)}>Got it</button>
+        </div>
+      </div>
+    )}
   </section></div>
 }
