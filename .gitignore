@@ -24,6 +24,12 @@ npm-debug.log*
 .env.*.local
 .env.*
 
+# Large model archives & weights
+*.zip
+adapter.zip
+merged.zip
+*.safetensors
+
 # OS / IDE
 .DS_Store
 Thumbs.db
