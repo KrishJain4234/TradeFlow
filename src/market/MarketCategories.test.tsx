@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import MarketCategories from './MarketCategories'
 
 describe('homepage market categories', () => {
-  it('renders the headline and all four supported category destinations', () => {
+  it('renders the headline and all four accessible category cards', () => {
     const markup = renderToStaticMarkup(
       <MarketCategories onStocks={() => {}} onLearn={() => {}} onIpo={() => {}} />,
     )
@@ -13,7 +13,7 @@ describe('homepage market categories', () => {
     expect(markup).toContain('ETFs</h3>')
     expect(markup).toContain('IPOs</h3>')
     expect(markup).toContain('Bonds</h3>')
-    expect(markup).toContain('View sample listings')
-    expect(markup.match(/<button\b/g)).toHaveLength(4)
+    expect(markup).toContain('NIFTY 50')
+    expect(markup.match(/role="button"/g)).toHaveLength(4)
   })
 })
