@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     SARVAM_API_KEY: str = ""
     SARVAM_TTS_MODEL: str = "bulbul:v4-flash"
     SARVAM_TTS_SPEAKER: str = "shubh_enhi_ads"
-    NIVESH_TRANSCRIBE_URL: str = ""
+    NIVESH_TRANSCRIBE_URL: str = "https://marmikjain5--tradeflow-nivesh-niveshservice-transcribe.us-east.modal.run"
     MODAL_PROXY_TOKEN_ID: str = ""
     MODAL_PROXY_TOKEN_SECRET: str = ""
     NIVESH_TRANSCRIBE_TIMEOUT_SECONDS: int = 120

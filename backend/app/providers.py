@@ -96,7 +96,9 @@ def provider_status() -> dict[str, Any]:
 
 
 def get_nivesh_transcribe_url() -> str:
-    return (os.getenv("NIVESH_TRANSCRIBE_URL") or settings.NIVESH_TRANSCRIBE_URL or "").strip().rstrip("/")
+    if "NIVESH_TRANSCRIBE_URL" in os.environ:
+        return os.environ["NIVESH_TRANSCRIBE_URL"].strip().rstrip("/")
+    return (settings.NIVESH_TRANSCRIBE_URL or "").strip().rstrip("/")
 
 
 def nivesh_transcribe(audio: str, language: str, dictionary: dict[str, str] | None = None) -> dict[str, Any]:
